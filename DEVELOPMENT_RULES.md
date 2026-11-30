@@ -90,7 +90,7 @@ Simple CRUD can use Eloquent directly within the owning module while enforcing a
 
 ## 9. Development workflow
 
-1. **Understand.** Read the relevant requirements, architecture, development rules, and repository instructions. Identify acceptance criteria and verify the actual Git root and tracking status before implementing or versioning changes. The repository separation described in [Architecture](ARCHITECTURE.md#to-be) is still in progress.
+1. **Understand.** Read the relevant requirements, architecture, development rules, and repository instructions. Identify acceptance criteria and verify the actual Git root and tracking status before implementing or versioning changes.
 2. **Plan.** Choose the simplest solution that meets the requirement. Simple tasks need no formal plan. Resolve material product or architecture decisions with the user and handle low-impact implementation choices within the approved constraints.
 3. **Implement.** Make the smallest coherent change. Preserve unrelated work and keep refactoring within scope. Keep environment setup reproducible and shared configuration free of secrets and machine-specific paths. Coordinate changes across repositories. Obtain authorization for Git commits, pushes, destructive operations, or changes to Docker infrastructure.
 4. **Validate.** Review the diff against the acceptance criteria, run relevant project checks, and check for regressions. Cover bug fixes with regression tests. Use the test strategy below.

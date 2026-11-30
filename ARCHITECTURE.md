@@ -2,7 +2,7 @@
 
 ## AS-IS
 
-The Docker setup has its own Git repository. `backend/` and `frontend/` are locally generated applications with manifests and lockfiles. Neither application currently has its own Git repository. The root ignore rules exclude all three component directories. [Root ignore rules](.gitignore) · [Local development guide](docker/README.md)
+`backend/`, `frontend/`, and `docker/` are independent Git repositories. The backend and frontend repositories each track their source, manifest, and lockfile. The root repository tracks shared documentation and global agent instructions and ignores all three component directories. [Repository setup](README.md#repository-setup) · [Root ignore rules](.gitignore) · [Local development guide](docker/README.md)
 
 ### Technology stack
 
@@ -44,7 +44,7 @@ flowchart LR
 
 ## TO-BE
 
-The target is a domain-oriented Modular Monolith built with native Laravel features, with React as its web client. V1 covers FR-001 through FR-040 and the deterministic projected balance (FR-054). Development starts with the foundation and basic financial workflows, followed by more complex capabilities such as recurring entries and installment purchases within V1. The approved target gives Laravel, React, and Docker independent repositories. Each application will version its own source and lockfile. The root repository versions shared documentation and global agent instructions. See the [repository setup](README.md#repository-setup). Frontend and API are served under the same origin for the first-party SPA session. API contract consistency must be maintained across the independent repositories. Production topology and the contract maintenance workflow are **TBD (Planning)**. [V1 scope](REQUIREMENTS.md#mvp-scope) · [Roadmap](REQUIREMENTS.md#outside-the-mvp-scope)
+The target is a domain-oriented Modular Monolith built with native Laravel features, with React as its web client. V1 covers FR-001 through FR-040 and the deterministic projected balance (FR-054). Development starts with the foundation and basic financial workflows, followed by more complex capabilities such as recurring entries and installment purchases within V1. Frontend and API are served under the same origin for the first-party SPA session. API contract consistency must be maintained across the independent repositories. Production topology and the contract maintenance workflow are **TBD (Planning)**. [V1 scope](REQUIREMENTS.md#mvp-scope) · [Roadmap](REQUIREMENTS.md#outside-the-mvp-scope)
 
 ### Application modules and responsibilities
 

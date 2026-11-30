@@ -24,22 +24,15 @@ The approved target is a domain-oriented Laravel modular monolith using Eloquent
 
 The root repository versions the shared documentation and global agent instructions. Backend, frontend, and Docker are managed as independent repositories. The root Git ignore rules exclude their directories. Clone and update each component directly, without Git submodules or Git subtree.
 
-After the root documentation is published, clone the root and Docker repositories using an SSH key configured for GitHub.
+From the directory where you want to create the workspace, run these commands using an SSH key configured for GitHub.
 
 ```sh
 git clone git@github.com:rafaeldoria/financial-manager.git financial-manager
 cd financial-manager
+git clone git@github.com:rafaeldoria/financial-manager-backend.git backend
+git clone git@github.com:rafaeldoria/financial-manager-frontend.git frontend
 git clone git@github.com:rafaeldoria/docker-build.git docker
 ```
-
-When the backend and frontend repository URLs are available, clone them from the workspace root as `backend/` and `frontend/`. Replace the placeholders with the confirmed SSH or HTTPS URLs.
-
-```sh
-git clone '<backend-repository-url>' backend
-git clone '<frontend-repository-url>' frontend
-```
-
-The backend and frontend are currently local starters. Keep existing component directories in place when configuring an existing workspace. For a fresh workspace without the application checkouts, the Docker startup script can generate local starters.
 
 ## Run locally
 

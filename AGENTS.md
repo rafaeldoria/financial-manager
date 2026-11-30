@@ -6,8 +6,8 @@ Always start Codex from the `financial-manager/` workspace root. Keep the sole c
 
 ## Project state and target
 
-- `backend/` contains the Laravel JSON API. `frontend/` contains the React SPA built with Vite. `docker/` contains the Docker Compose setup for local development with MySQL.
-- The approved target is a domain-oriented Laravel modular monolith using Eloquent and MySQL. Serve the first-party React SPA and API under the same origin with Laravel Sanctum session cookies and CSRF protection. Backend, frontend, and Docker have independent repositories in the target design.
+- `backend/` contains the Laravel JSON API. `frontend/` contains the React SPA built with Vite. `docker/` contains the Docker Compose setup for local development with MySQL. Each component has its own Git repository.
+- The approved target is a domain-oriented Laravel modular monolith using Eloquent and MySQL. Serve the first-party React SPA and API under the same origin with Laravel Sanctum session cookies and CSRF protection.
 
 ## Where to look
 
