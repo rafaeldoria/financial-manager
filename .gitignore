@@ -1,0 +1,5 @@
+/backend/
+/frontend/
+/docker/
+/.git-backup/
+/.app-local.*/
