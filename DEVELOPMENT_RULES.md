@@ -98,7 +98,7 @@ Simple CRUD can use Eloquent directly within the owning module while enforcing a
 
 ### Tests
 
-- Use PHPUnit and native Laravel testing features. Use database-free unit tests for isolated rules and Laravel feature tests for API behavior. Every test that depends on persistence uses a dedicated MySQL test database isolated from development. The starter still configures PHPUnit for SQLite in memory. Preparing the MySQL test environment is a separate task. V1 has no minimum coverage percentage.
+- Use PHPUnit and native Laravel testing features. Use database-free unit tests for isolated rules and Laravel feature tests for API behavior. Every test that depends on persistence uses a dedicated MySQL test database isolated from development. See the [backend test setup](backend/README.md#tests). V1 has no minimum coverage percentage.
 - Prioritize financial rules, balances, transfers, atomicity, integrity, and concurrency in critical writes. Cover invalid inputs and failure paths, and test dates, precision, schedules, and historical corrections when affected.
 - Test authentication and authorization. For features subject to FR-006, use at least two users and verify isolation on the relevant API reads and writes, including requests that supply another user's IDs.
 - Check affected React interactions and error states. Use the project's existing lint, format, type, build, and test tools as applicable. Agree on new tooling only when needed.

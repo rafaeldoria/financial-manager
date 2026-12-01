@@ -56,7 +56,7 @@ docker compose --project-directory docker down
 
 Vite hot-reloads changes under `frontend/src/`. Laravel picks up changes under `backend/app/`, `backend/config/`, `backend/database/`, and `backend/routes/` on the next request. Rerun the startup script after changing lockfiles or other files copied into the images.
 
-See the README in each application checkout for component commands. The backend uses PHPUnit and Laravel testing tools. Persistence tests require a dedicated MySQL database separate from development within the same instance. That test setup is pending. The frontend has lint and build scripts. Check affected interactions in the browser. [Development workflow and tests](DEVELOPMENT_RULES.md#9-development-workflow)
+See the [backend README](backend/README.md#tests) for running PHPUnit with the dedicated MySQL test database. The [frontend README](frontend/README.md#commands) lists the lint and build commands. Check affected interactions in the browser. [Development workflow and tests](DEVELOPMENT_RULES.md#9-development-workflow)
 
 ## Project documentation
 

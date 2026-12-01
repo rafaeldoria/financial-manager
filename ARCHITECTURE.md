@@ -16,7 +16,7 @@ Versions below come from manifests, lockfiles, and local Docker configuration. O
 | Node.js and npm | The frontend image uses `node:lts-bookworm-slim` and runs `npm ci`. Vite requires Node `^20.19.0` or `>=22.12.0`. The image leaves the exact Node and npm versions floating. | [Dockerfile](docker/frontend.Dockerfile), [lockfile](frontend/package-lock.json) |
 | Database | MySQL uses the floating `mysql:latest` tag unless a version is configured. Laravel connects through PDO MySQL. | [Compose](docker/compose.yaml), [Dockerfile](docker/backend.Dockerfile), [environment example](backend/.env.example) |
 | Local orchestration | Docker Compose. The CLI available during review was `5.8.1`. | [Compose](docker/compose.yaml) |
-| Development tools | PHPUnit `12.5.45`, Laravel Pint `1.32.3`, and Oxlint `1.95.0`, resolved in the lockfiles. PHPUnit is configured for SQLite in memory. | [Backend lockfile](backend/composer.lock), [frontend lockfile](frontend/package-lock.json), [PHPUnit config](backend/phpunit.xml) |
+| Development tools | PHPUnit `12.5.45`, Laravel Pint `1.32.3`, Larastan `3.15.0` with PHPStan `2.3.7`, and Oxlint `1.94.0`, resolved in the lockfiles. | [Backend lockfile](backend/composer.lock), [frontend lockfile](frontend/package-lock.json) |
 
 ### Style, organization, and responsibilities
 
@@ -40,7 +40,7 @@ flowchart LR
 
 - **Synchronous.** The frontend uses HTTP through Vite. Laravel queries MySQL and returns the result in the same request. All three services use the default Compose network. Compose binds the frontend and backend ports to localhost. MySQL has no published host port. [Vite config](frontend/vite.config.js) · [Health route](backend/routes/api.php) · [Compose](docker/compose.yaml)
 - **Asynchronous.** The local configuration sets `QUEUE_CONNECTION=sync`. The repository contains no application worker, scheduler configuration, or background workflow. [Environment example](backend/.env.example) · [Compose](docker/compose.yaml)
-- **Persistence.** MySQL uses a named volume whose name includes the configured image tag. No financial schema or migrations are present. Local cache and session drivers use files. PHPUnit has separate SQLite settings. [Compose](docker/compose.yaml) · [Environment example](backend/.env.example) · [PHPUnit config](backend/phpunit.xml)
+- **Persistence.** MySQL uses a named volume whose name includes the configured image tag. No financial schema or migrations are present. Local cache and session drivers use files. PHPUnit uses a dedicated schema and MySQL account in the same instance. [Compose](docker/compose.yaml) · [Backend test setup](backend/README.md#tests)
 
 ## TO-BE
 
@@ -125,7 +125,7 @@ Use Eloquent and MySQL for persistence. Production database configuration is **T
 
 ### Test strategy
 
-Use PHPUnit and native Laravel testing features. Unit tests for isolated rules can run without a database. All persistence tests use a dedicated MySQL test database isolated from the development database. The current in-memory SQLite configuration will be replaced in a separate environment setup task. V1 has no minimum coverage percentage.
+Use PHPUnit and native Laravel testing features. Unit tests for isolated rules can run without a database. All persistence tests use a dedicated MySQL test database isolated from the development database. V1 has no minimum coverage percentage. [Backend test setup](backend/README.md#tests)
 
 ### Movement history
 
