@@ -41,6 +41,24 @@ Read the sections relevant to the task and inspect the affected files before mak
 3. Any feature that reads or writes private user data must include isolation tests with at least two users, even when the task does not mention FR-006. See [DEVELOPMENT_RULES.md](DEVELOPMENT_RULES.md#tests) for the required coverage.
 4. Report the checks you ran and their results. Identify any checks that did not run and explain why.
 
+## Code review
+
+After implementation and the applicable validations, ask Codex to delegate the review to `backend-reviewer` for changes in `backend/` and `frontend-reviewer` for changes in `frontend/`. Invoke only reviewers for components changed by the task. Pass the task scope, the component's diff or base ref, and the validation results, including any checks that could not run. Each component has its own Git diff. From the workspace root, use `git -C backend` or `git -C frontend` and include new task files and staged changes as applicable. Exclude unrelated work.
+
+Wait for the relevant reviewers before marking the task complete. Fix `BLOCKING` findings, rerun the applicable validations, and ask the affected reviewer to review the updated diff. `WARNING` and `SUGGESTION` findings do not prevent approval.
+
+### Instructions for both reviewers
+
+- Review the scoped implementation diff first. Consult callers, tests, and the relevant project references above as needed. Ground findings in approved requirements, architecture, existing conventions, and observable behavior. Stay in review mode and leave workspace files untouched.
+- Apply KISS, DRY, and YAGNI pragmatically. Prefer readable, maintainable code and reuse that serves a current need. Flag unnecessary duplication, premature abstractions, unnecessary dependencies, and out-of-scope implementation when you can explain their impact.
+- Look for security issues, performance problems, regressions, and missing relevant tests. Consider the validation results and avoid repeating findings already reported by automated tools. Keep unrelated refactors and personal preferences out of the review.
+- List findings in severity order. For each, give its severity, workspace-relative file and line, the problem and concrete evidence, the impact, and the simplest recommended fix. Use `BLOCKING` for a concrete issue that must be fixed before delivery, `WARNING` for a relevant issue that can ship, and `SUGGESTION` for an optional improvement.
+- Use `CHANGES REQUESTED` as the final verdict when at least one finding is `BLOCKING`. Otherwise, use `APPROVED`, including when there are no findings. State any material gaps in what you could verify.
+
+### Manual invocation
+
+Start a new Codex session from the workspace root and ask for the relevant agent by name. For example, `Use backend-reviewer to review the Identity changes in backend against HEAD. Here are the PHPUnit, Pint, and Larastan results: …` For a frontend change, ask for `frontend-reviewer` and provide the applicable frontend checks. The project agent definitions are in [`.codex/agents/`](.codex/agents/).
+
 ## Conflicts and open decisions
 
 - Report conflicting sources before changing the affected behavior. Approved product and architectural decisions take precedence over draft development conventions.
