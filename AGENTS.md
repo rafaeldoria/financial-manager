@@ -29,9 +29,14 @@ Read the sections relevant to the task and inspect the affected files before mak
 - Keep authoritative financial calculations and business rules in Laravel. Use exact two-decimal BRL amounts, follow the user's stored IANA time zone and the applicable date rules, and apply both effects of each transfer in a single database transaction.
 - Enforce validation, authorization, and user ownership on the server for relevant reads and writes. Keep secrets out of version control and sensitive data out of logs.
 
+## Workspace autonomy
+
+- Carry out simple, safe operations within the `financial-manager/` workspace when they are needed for the requested task. This includes inspecting files and Git status, editing in-scope files, running local checks, and reviewing diffs.
+- Get user approval for destructive operations, material architecture changes, work outside the requested scope, commits, pushes, and Docker infrastructure changes. Use authorization already granted for the specific action. Follow the workspace and tool permission requirements.
+
 ## Implementation and validation
 
-1. Identify the applicable acceptance criteria. Verify the Git root and tracking status before making changes. Make the smallest coherent change and preserve unrelated work. Obtain authorization for commits, pushes, destructive operations, or changes to Docker infrastructure.
+1. Identify the applicable acceptance criteria. Verify the Git root and tracking status before making changes. Make the smallest coherent change and preserve unrelated work.
 2. Review the change against the acceptance criteria and follow the [test expectations](DEVELOPMENT_RULES.md#tests). Use a dedicated MySQL database for persistence tests, separate from the development database within the same MySQL instance.
 3. Any feature that reads or writes private user data must include isolation tests with at least two users, even when the task does not mention FR-006. See [DEVELOPMENT_RULES.md](DEVELOPMENT_RULES.md#tests) for the required coverage.
 4. Report the checks you ran and their results. Identify any checks that did not run and explain why.

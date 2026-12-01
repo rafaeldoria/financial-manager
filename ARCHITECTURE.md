@@ -25,7 +25,7 @@ The local starter uses a client-server architecture. React renders the browser U
 | Path | Responsibility today |
 | --- | --- |
 | `frontend/` | Renders an environment health screen. The Vite development server proxies `/api` requests to Laravel. |
-| `backend/` | Registers API routes in `routes/api.php` and renders API errors as JSON. The sole application endpoint, `GET /api/health`, runs `SELECT 1` and returns HTTP 503 when that query fails. |
+| `backend/` | Registers API routes in `routes/api.php` and renders API errors as JSON. `GET /api/health` runs `SELECT 1` and returns HTTP 503 when that query fails. Identity exposes `GET /api/time-zones` to provide the IANA time zone options for profile forms. |
 | `docker/` | Builds and runs the three local services. `start.sh` can generate missing frontend and backend directories. Compose uses health checks to order startup. |
 
 ```mermaid
@@ -40,7 +40,7 @@ flowchart LR
 
 - **Synchronous.** The frontend uses HTTP through Vite. Laravel queries MySQL and returns the result in the same request. All three services use the default Compose network. Compose binds the frontend and backend ports to localhost. MySQL has no published host port. [Vite config](frontend/vite.config.js) · [Health route](backend/routes/api.php) · [Compose](docker/compose.yaml)
 - **Asynchronous.** The local configuration sets `QUEUE_CONNECTION=sync`. The repository contains no application worker, scheduler configuration, or background workflow. [Environment example](backend/.env.example) · [Compose](docker/compose.yaml)
-- **Persistence.** MySQL uses a named volume whose name includes the configured image tag. No financial schema or migrations are present. Local cache and session drivers use files. PHPUnit has separate SQLite settings, with no application tests present. [Compose](docker/compose.yaml) · [Environment example](backend/.env.example) · [PHPUnit config](backend/phpunit.xml)
+- **Persistence.** MySQL uses a named volume whose name includes the configured image tag. No financial schema or migrations are present. Local cache and session drivers use files. PHPUnit has separate SQLite settings. [Compose](docker/compose.yaml) · [Environment example](backend/.env.example) · [PHPUnit config](backend/phpunit.xml)
 
 ## TO-BE
 
@@ -51,10 +51,10 @@ The target is a domain-oriented Modular Monolith built with native Laravel featu
 | Logical area | Responsibility | Requirements |
 | --- | --- | --- |
 | Web UI | Present sign-in, profile, and financial workflows. Display current and projected balances distinctly and label pending entries as overdue, due today, or future. Submit user actions and show their outcomes. | FR-001–FR-040, FR-054 |
-| Identity and access | Handle unique email registration and verification, email-and-password authentication, link-based password recovery to the verified email, profile and password flows, and establish the identity used for ownership checks. Store the user's IANA time zone in the profile; the browser can suggest its initial value. | FR-001–FR-006 |
-| Accounts and transfers | Manage financial accounts, opening, current, and projected balances, account lifecycle, and transfers between a user's accounts. | FR-007–FR-011, FR-054 |
-| Income, expenses, and categories | Manage entries, their statuses and dates, history, recurring entries, installments, and category assignment. | FR-012–FR-028 |
-| Dashboard and reporting | Provide account and monthly summaries, charts, grouped expenses, and movement queries. | FR-029–FR-040 |
+| Identity and access (`Identity`) | Handle unique email registration and verification, email-and-password authentication, link-based password recovery to the verified email, profile and password flows, and establish the identity used for ownership checks. Store the user's IANA time zone in the profile; the browser can suggest its initial value. | FR-001–FR-006 |
+| Accounts and transfers (`Accounts`) | Manage financial accounts, opening, current, and projected balances, account lifecycle, and transfers between a user's accounts. | FR-007–FR-011, FR-054 |
+| Income, expenses, and categories (`Entries`) | Manage entries, their statuses and dates, history, recurring entries, installments, and category assignment. | FR-012–FR-028 |
+| Dashboard and reporting (`Reporting`) | Provide account and monthly summaries, charts, grouped expenses, and movement queries. | FR-029–FR-040 |
 | Financial planning | Provide category budgets, goals, and projections in a future release. | FR-042–FR-046 |
 | AI | Provide conversational queries and actions, document Q&A, and interaction history in a future release. | FR-047–FR-053 |
 
