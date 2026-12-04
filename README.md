@@ -63,4 +63,5 @@ See the [backend README](backend/README.md#tests) for running PHPUnit with the d
 - [REQUIREMENTS.md](REQUIREMENTS.md) defines V1 scope, business rules, and acceptance criteria.
 - [ARCHITECTURE.md](ARCHITECTURE.md) describes the starter, the approved target, and open technical decisions.
 - [DEVELOPMENT_RULES.md](DEVELOPMENT_RULES.md) describes implementation conventions and test expectations.
+- [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) defines the frontend visual foundation, layouts, and shared UI patterns.
 - [AGENTS.md](AGENTS.md) guides coding agents starting from the workspace root.

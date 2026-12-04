@@ -78,7 +78,8 @@ Simple CRUD can use Eloquent directly within the owning module while enforcing a
 - Centralize reusable HTTP/authentication behavior without building an unnecessary abstraction framework.
 - Treat the backend as the authority for financial values, permissions and business validation. Client-side calculations and validation may support interaction, but must not override server results.
 - Handle loading, empty, success and error states. Prevent accidental duplicate submissions and show required confirmation/warning flows.
-- Keep forms and presentation accessible and consistent. Do not introduce a state management library, UI framework or additional dependency without an identified need.
+- Follow the [design system](DESIGN_SYSTEM.md) for visual consistency and accessibility. Reuse existing tokens, layouts, and components before introducing new variants or page-specific styles.
+- Add state management libraries, UI frameworks, and other dependencies only for an identified need. Prefer permissive licenses such as MIT.
 
 ## 8. AI boundary
 
