@@ -32,8 +32,8 @@ Read the sections relevant to the task and inspect the affected files before mak
 
 ## Workspace autonomy
 
-- Carry out simple, safe operations within the `financial-manager/` workspace when they are needed for the requested task. This includes inspecting files and Git status, editing in-scope files, running local checks, and reviewing diffs.
-- Get user approval for destructive operations, material architecture changes, work outside the requested scope, commits, pushes, and Docker infrastructure changes. Use authorization already granted for the specific action. Follow the workspace and tool permission requirements.
+- Make simple, safe, reversible technical decisions within the requested scope and carry out the resulting work autonomously. Preserve and isolate preexisting changes. Record consequential technical decisions in the appropriate project reference.
+- Ask the user to resolve undefined business decisions, approve material architecture changes or destructive operations, and address risks that cannot be resolved safely. Obtain authorization before expanding scope, committing, or pushing. Use authorization already granted for the specific action, and follow workspace and tool permissions.
 
 ## Implementation and validation
 
@@ -63,5 +63,4 @@ Start a new Codex session from the workspace root and ask for the relevant agent
 ## Conflicts and open decisions
 
 - Report conflicting sources before changing the affected behavior. Approved product and architectural decisions take precedence over draft development conventions.
-- Ask for approval before making a new architectural decision or defining a material product requirement. Resolve **TBD (Planning)** items before implementing the affected feature.
-- Resolve **TBD (Implementation)** details using the simplest approach consistent with the approved decisions. Record consequential choices in the appropriate reference document.
+- Resolve applicable **TBD (Planning)** and **TBD (Implementation)** items before implementing the affected behavior. Apply [Workspace autonomy](#workspace-autonomy) to determine which decisions require user input.
