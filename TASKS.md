@@ -95,15 +95,17 @@ Future movement work completes current-balance integration under FR-008 and supp
 - **ID** `ACCOUNTS-002`
 - **Title** Edit a financial account
 - **Status** Pending
-- **Description** Let users edit the name of a financial account they own.
+- **Description** Let users edit the name of a financial account they own and change its opening balance while it has no financial movements.
 - **Objective** Keep account information up to date through the Accounts page.
-- **Scope** Add the Laravel update operation and a prefilled React edit form that reuses the account form components. This slice covers the name. Any change to opening-balance editability requires a product decision.
+- **Scope** Add the Laravel update operation and a prefilled React edit form that reuses the account form components. Use the server's eligibility result to control opening balance editing in the SPA. Enforce eligibility in Laravel at the time of the update. Verify editing for accounts without movements in this slice and integrate the movement checks before the future movement slices can create records.
 - **Acceptance Criteria**
   - An owner can save a valid name and see it in the account list and edit form after reloading. The opening and current balances remain unchanged by the rename.
-  - A missing or invalid name is rejected by Laravel. The form shows the error and the saved name remains in effect.
+  - For an account with no movements, the owner can save a valid opening balance. The new opening balance persists exactly in BRL and appears as the current balance after reloading.
+  - Laravel rejects an invalid name or opening balance. The form shows the error and the saved values remain in effect.
+  - Once movements are available, verify that a pending or completed income or expense entry, or a transfer in either direction, makes the opening balance read-only in the form. Direct requests to change it are rejected and leave balances intact, including when the recorded movements have zero net effect. A separate name update still succeeds.
   - With two users, each can edit their own account. Direct requests to load or update the other user's account for editing are rejected without disclosing or changing its data.
-- **Requirements** FR-006, FR-009.
-- **Dependencies** `ACCOUNTS-001`.
+- **Requirements** FR-006, FR-008, FR-009.
+- **Dependencies** `ACCOUNTS-001`. Verification with recorded movements depends on the future Entries and transfer slices.
 
 ### ACCOUNTS-003 — Delete an account without financial links
 
