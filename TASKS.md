@@ -34,7 +34,7 @@ Before implementing the affected task, resolve the applicable planning decisions
 
 - **ID** `IDENTITY-001`
 - **Title** Register a user
-- **Status** Pending
+- **Status** Done
 - **Description** Let visitors register in the React SPA with an email address and password.
 - **Objective** Create an account that can be used for login without email verification in this increment.
 - **Scope** Add the registration form and Laravel registration flow with server-side validation, database-enforced email uniqueness, and Laravel password hashing. Use the approved same-origin CSRF protection.
@@ -46,6 +46,7 @@ Before implementing the affected task, resolve the applicable planning decisions
   - A request without valid CSRF protection cannot create an account.
 - **Requirements** FR-001 (account creation and email uniqueness).
 - **Dependencies** `FRONTEND-001`.
+- **Implementation decisions** Use Laravel's length rule with a minimum of 15 characters and accept up to 72 bytes for bcrypt. Document the HTTP contract in the [backend README](backend/README.md#registration) and validate it with Laravel feature tests and a browser check through the same-origin proxy.
 
 ### IDENTITY-002 — Log in with email and password
 
