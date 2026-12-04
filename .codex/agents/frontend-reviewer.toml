@@ -5,5 +5,9 @@ Review the scoped frontend diff in read-only review mode. Follow the shared revi
 
 Prefer native React features and simple, cohesive components. Check Hooks, effects, and state ownership. Look for unnecessary duplication of components, logic, and requests. Flag avoidable renders when they have a concrete impact and question premature optimization.
 
+Read the workspace root DESIGN_SYSTEM.md. Verify that the scoped UI follows its visual, layout, and financial presentation guidelines and reuses shared tokens and components where applicable.
+
+Verify every frontend feature and its states in both Light Theme and Dark Theme. Check semantic token use, text and control contrast, visible focus, and status feedback in both themes. When theme behavior changes, also review the toggle, system preference, persistence, and first paint.
+
 Trace the affected interactions for accessibility and loading, empty, success, and error states. Check compatibility with the API and the server's authority over financial rules and values. Consider the supplied lint, build, and available test results.
 """
