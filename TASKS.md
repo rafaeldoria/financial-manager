@@ -46,13 +46,13 @@ Before implementing the affected task, resolve the applicable planning decisions
   - A request without valid CSRF protection cannot create an account.
 - **Requirements** FR-001 (account creation and email uniqueness).
 - **Dependencies** `FRONTEND-001`.
-- **Implementation decisions** Use Laravel's length rule with a minimum of 15 characters and accept up to 72 bytes for bcrypt. Document the HTTP contract in the [backend README](backend/README.md#registration) and validate it with Laravel feature tests and a browser check through the same-origin proxy.
+- **Implementation decisions** Use Laravel's length rule and accept up to 72 bytes for bcrypt. The original 15-character minimum was reduced to 8 characters with `IDENTITY-002`. Document the HTTP contract in the [backend README](backend/README.md#registration) and validate it with Laravel feature tests and a browser check through the same-origin proxy.
 
 ### IDENTITY-002 — Log in with email and password
 
 - **ID** `IDENTITY-002`
 - **Title** Log in with email and password
-- **Status** Pending
+- **Status** Done
 - **Description** Let registered users sign in from the React SPA with their email address and password.
 - **Objective** Establish a Laravel session for the correct user and use it on subsequent SPA requests.
 - **Scope** Add the login form and Laravel credential validation using Sanctum's same-origin SPA session cookies and CSRF protection. Regenerate the session on successful login.
@@ -63,6 +63,7 @@ Before implementing the affected task, resolve the applicable planning decisions
   - A request without valid CSRF protection cannot establish an authenticated session.
 - **Requirements** FR-002 (login).
 - **Dependencies** `IDENTITY-001`.
+- **Implementation decisions** Use the existing bcrypt credential format and the same-origin Sanctum session. Limit login to five credential failures per minute per IP. Document the additive HTTP contract in the [backend README](backend/README.md#login) and validate it with MySQL feature tests and Playwright through the Compose proxy.
 
 ## Accounts
 
