@@ -158,7 +158,7 @@ The future Transactions backlog covers movement workflows. Entries owns income, 
 
 Categories is a backlog area within Laravel's `Entries` module. Each slice includes the Laravel API and React SPA. Use the authenticated layout, shared controls and feedback, and the [design system](DESIGN_SYSTEM.md). Use same-origin Sanctum sessions and CSRF protection for writes. Derive custom category ownership from the session and enforce visibility and write rules in Laravel. [Module responsibilities](ARCHITECTURE.md#application-modules-and-responsibilities)
 
-Before implementation, resolve the applicable API contract planning decisions and deliver verified-email access. The temporary Identity exception applies only to Identity. Verify each slice with two-user API feature tests against the dedicated MySQL test database, including direct requests using the other user's category IDs where applicable. Check affected SPA interactions by keyboard at mobile and desktop widths in both themes. [Development and test rules](DEVELOPMENT_RULES.md#tests)
+Keep verified-email access mandatory for Categories. Delivery of the verification flow is deferred with approval for this increment. Use verified test users for integration checks. Verify each slice with two-user API feature tests against the dedicated MySQL test database, including direct requests using the other user's category IDs where applicable. Check affected SPA interactions by keyboard at mobile and desktop widths in both themes. [Development and test rules](DEVELOPMENT_RULES.md#tests)
 
 The [category requirements](REQUIREMENTS.md#categories) define the shared predefined catalog and custom category rules. The Transactions slices must meet the future integration criteria before enabling the corresponding flows. Define which additional financial references count as use before persisting them, including any qualifying recurring or installment references. Defer archival and reactivation to Transactions planning, when the effects on category selection, existing entries, and schedules can be evaluated.
 
@@ -166,7 +166,7 @@ The [category requirements](REQUIREMENTS.md#categories) define the shared predef
 
 - **ID** `CATEGORIES-001`
 - **Title** List predefined categories and create custom categories
-- **Status** Pending
+- **Status** In Progress
 - **Description** Let users browse the shared predefined catalog and create their own income and expense categories.
 - **Objective** Give each user a list that combines the predefined set with their own categories and makes the type and origin clear.
 - **Scope** Add category persistence, initialize the shared [predefined set](REQUIREMENTS.md#initial-predefined-catalog), and provide authenticated Laravel list and create operations. Add a Categories page and create form in React. Require a name and either `income` or `expense` when creating a custom category. The saved type is immutable.
@@ -178,13 +178,14 @@ The [category requirements](REQUIREMENTS.md#categories) define the shared predef
 - **Future integration criteria**
   - Entry forms offer predefined categories and the user's own custom categories of the matching type. On each income or expense write, Laravel requires the resulting record to reference a valid category of that type. Tests cover successful assignment from both sources and rejection of missing, unknown, wrong-type, and other-user custom category IDs without creating or changing an entry.
 - **Requirements** FR-006, FR-023, FR-024, FR-027 (type display and future matching), FR-028 (future assignment).
-- **Dependencies** `FRONTEND-001`, `IDENTITY-002`, and verified-email access. Assignment verification belongs to the future Transactions slices that save entries.
+- **Dependencies** `FRONTEND-001` and `IDENTITY-002`. Assignment verification belongs to the future Transactions slices that save entries.
+- **Implementation decisions** Document the additive JSON contract in the [backend README](backend/README.md#categories). Validate it with MySQL feature tests and Playwright through the Compose proxy.
 
 ### CATEGORIES-002 — Rename custom categories
 
 - **ID** `CATEGORIES-002`
 - **Title** Rename custom categories
-- **Status** Pending
+- **Status** In Progress
 - **Description** Let users rename their own custom categories.
 - **Objective** Keep category names useful while preserving category identity, ownership, and type.
 - **Scope** Add a Laravel rename operation and a prefilled React form that reuses the creation controls. Offer editing only for the signed-in user's custom categories. The name is the only editable field.
@@ -200,7 +201,7 @@ The [category requirements](REQUIREMENTS.md#categories) define the shared predef
 
 - **ID** `CATEGORIES-003`
 - **Title** Delete unused custom categories
-- **Status** Pending
+- **Status** In Progress
 - **Description** Let users confirm deletion of their own custom categories without financial links.
 - **Objective** Remove unused custom categories while preserving financial records and their references.
 - **Scope** Add a delete action and accessible confirmation dialog to the Categories page. Require confirmation and enforce ownership and deletion eligibility in Laravel at deletion time. Verify deletion before financial links exist. The future Transactions slices protect the links they introduce.
