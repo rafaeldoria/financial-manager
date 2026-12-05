@@ -160,7 +160,7 @@ Categories is a backlog area within Laravel's `Entries` module. Each slice inclu
 
 Keep verified-email access mandatory for Categories. Delivery of the verification flow is deferred with approval for this increment. Use verified test users for integration checks. Verify each slice with two-user API feature tests against the dedicated MySQL test database, including direct requests using the other user's category IDs where applicable. Check affected SPA interactions by keyboard at mobile and desktop widths in both themes. [Development and test rules](DEVELOPMENT_RULES.md#tests)
 
-The [category requirements](REQUIREMENTS.md#categories) define the shared predefined catalog and custom category rules. The Transactions slices must meet the future integration criteria before enabling the corresponding flows. Define which additional financial references count as use before persisting them, including any qualifying recurring or installment references. Defer archival and reactivation to Transactions planning, when the effects on category selection, existing entries, and schedules can be evaluated.
+The [category requirements](REQUIREMENTS.md#categories) define the shared predefined catalog and custom category rules. The Transactions slices must meet the future integration criteria before enabling the corresponding flows. The Transactions slices protect category links from saved entries, recurring series, and installment plans. Category archival and reactivation remain outside the Transactions scope.
 
 ### CATEGORIES-001 — List predefined categories and create custom categories
 
@@ -220,6 +220,96 @@ The [category requirements](REQUIREMENTS.md#categories) define the shared predef
 - **Delivery** [Backend PR #8](https://github.com/rafaeldoria/financial-manager-backend/pull/8) and [Frontend PR #9](https://github.com/rafaeldoria/financial-manager-frontend/pull/9).
 
 ## Transactions
+
+Transactions is a backlog area. Laravel `Entries` owns income, expenses, categories, recurrences, and installments. `Accounts` owns accounts, their current balances and lifecycle, and transfers. Each task is a vertical slice with Laravel API and React SPA changes. Cross-module calls use the owning module's Public API and in-process dependency injection. Keep the dependency graph acyclic and coordinate consistency-critical checks and writes in one MySQL transaction with appropriate concurrency protection. [Module responsibilities](ARCHITECTURE.md#application-modules-and-responsibilities) · [Communication rules](ARCHITECTURE.md#synchronous-and-asynchronous-communication)
+
+All slices require verified-email access, the saved IANA time zone from FR-004, and the applicable API contract planning decisions. Use native Laravel validation, authorization, Eloquent, Sanctum sessions, and CSRF protection. Keep authoritative amounts exact to two BRL decimal places. Reuse the authenticated React layout, forms, lists, feedback, and confirmation patterns. Paginate interactive histories and prevent repeated submissions while a request is pending. Verify each slice with two verified users on the dedicated MySQL test database, covering scoped reads, direct writes with foreign IDs, and rejected operations without side effects. Verify affected SPA flows by keyboard at mobile and desktop widths in both themes. [Development rules](DEVELOPMENT_RULES.md#tests) · [Design system](DESIGN_SYSTEM.md)
+
+Each movement slice integrates the financial links it introduces with account deletion and opening-balance eligibility. Any remaining persisted link, including a historical link, blocks deletion and opening-balance changes even at a zero balance. The SPA shows the opening balance as read-only, and a separate name update still succeeds. Removing all links restores editing. The new opening balance then becomes the current balance. Eligibility uses the remaining persisted records.
+
+Archive only linked accounts with an exact zero balance and no open commitments. Reject reactivation of an active account. Preserve history and reject writes affecting archived accounts until reactivation. Verify these rules for each new reference. Saved entries, recurring series, and installment plans count as category use.
+
+Cash Flow, the projected balance display and calculation, and Dashboard remain future slices. Provide the movement and schedule data they will need, including one contribution per eligible occurrence and the date and state needed to apply FR-054.
+
+### TRANSACTIONS-001 — Record and manage income
+
+- **ID** `TRANSACTIONS-001`
+- **Title** Record and manage income
+- **Status** Pending
+- **Description** Let users create, browse, edit, and delete their pending and received income.
+- **Objective** Bring the first completed movement into the authoritative current balance while preserving account and category integrity.
+- **Scope** Add the income form, detail, paginated history, and settlement and correction actions. Integrate account balances and lifecycle and the category assignment and deletion checks before income can create financial links.
+- **Acceptance Criteria**
+  - Manual income defaults to pending. The create form can record it as received with an actual receipt date. An income entry saves its amount, description, expected receipt date, visible income category, and owned active account. Receipt requires an actual date and preserves the expected date. Returning to pending removes its completed contribution. Pending rows show overdue, due today, or future in the user's saved time zone.
+  - The account list shows the balance returned by Laravel after creation, receipt, correction, or confirmed deletion. Pending income leaves it unchanged. Received income contributes once by its actual date. Changing an entry's amount, date, or account replaces its prior effect. Dismissing deletion leaves the record and balance unchanged.
+  - Forms offer only eligible accounts and matching categories from the predefined catalog or the user's own custom categories. Laravel rejects missing, unknown, wrong-type, or foreign references. Pending and received income protect linked accounts and categories from deletion and block opening-balance changes. Renaming a custom category preserves its linked entries and immutable type.
+  - An owner can archive and reactivate an eligible account in the Accounts SPA. The API rejects archival for a nonzero balance or pending income and rejects lifecycle operations for another user’s account. An eligible archived account retains its income history and rejects new income and corrections, including a move to or from that account, until reactivation. Concurrent assignment and lifecycle or category changes preserve valid references and balances.
+- **Requirements** FR-004 (saved time zone), FR-006, FR-008–FR-010, FR-012–FR-014, FR-016, FR-025–FR-028, FR-054 (pending labels).
+- **Dependencies** `ACCOUNTS-001`–`ACCOUNTS-004`, `CATEGORIES-001`–`CATEGORIES-003`, and the common prerequisites above. The movement-dependent criteria in Accounts and Categories are completed here for income.
+- **Implementation decisions** Accounts reads the balance and link facts through the Entries Public API. A Laravel HTTP action coordinates entry writes through both Public APIs in one transaction, acquiring account locks through Accounts.
+
+### TRANSACTIONS-002 — Record and manage expenses
+
+- **ID** `TRANSACTIONS-002`
+- **Title** Record and manage expenses
+- **Status** Pending
+- **Description** Let users create, browse, edit, and delete pending and paid expenses, including single-payment card purchases.
+- **Objective** Track payment commitments and update current balances when payment is recorded.
+- **Scope** Reuse the income workflow patterns for expense forms, details, and history. Apply expense category and account eligibility rules. Add the payment confirmation flow and support card purchases through the ordinary pending expense form.
+- **Acceptance Criteria**
+  - Manual expenses default to pending. The create form can record an ordinary expense as paid with an actual payment date. A pending expense appears in its owner's history with its account, expense category, and expected date. It leaves the current balance unchanged. Payment records an actual date on the same entry and preserves the expected date. Editing the amount, account, date, or status replaces its previous effect. Confirmed deletion removes the entry and its effect.
+  - Recording or correcting a payment that would leave a negative balance asks for confirmation. Laravel rechecks account state and the resulting balance at write time. Declining or rejecting the request leaves the entry and account balances intact.
+  - A single-payment card purchase creates one pending expense. Repeating the same submission after a retry creates no duplicate. Settlement updates that expense and applies its amount once. Separate purchases with identical details remain possible.
+  - Expense requests enforce account ownership and lifecycle, category visibility and type, and linked-account and category deletion protection. Pending and paid expenses block opening-balance changes. Pending expenses block archival. After reactivation, the account accepts eligible expenses again.
+- **Requirements** FR-006, FR-008–FR-010, FR-017–FR-019, FR-022, FR-025–FR-028, FR-054 (pending labels). [Credit-card purchases in V1](REQUIREMENTS.md#credit-card-purchases-in-v1)
+- **Dependencies** `TRANSACTIONS-001`.
+
+### TRANSACTIONS-003 — Transfer money between accounts
+
+- **ID** `TRANSACTIONS-003`
+- **Title** Transfer money between accounts
+- **Status** Pending
+- **Description** Let users record, browse, edit, and delete transfers between their accounts.
+- **Objective** Move funds between accounts while preserving the combined balance and a single transfer record.
+- **Scope** Add the Accounts transfer API and React form, list, and correction actions for the amount, operation date, source, and destination. A transfer has two distinct accounts and requires no category.
+- **Acceptance Criteria**
+  - One transfer appears in its owner's list with amount, date, source, and destination. The current balances show equal and opposite effects. An edit replaces both prior effects, including when either account changes. Confirmed deletion removes both effects and the transfer.
+  - For each create, edit, or delete, a failure rolls back all changes. Concurrent operations preserve both effects without lost updates. When the resulting balance requires a warning, Laravel requires confirmation and rechecks the operation at write time.
+  - Laravel rejects the same account on both sides and rejects foreign or archived accounts. Corrections check all accounts affected by the original and replacement transfer. Transfer links protect both accounts from deletion and block opening-balance changes. Archival preserves history, and reactivation allows eligible transfers again.
+- **Requirements** FR-006, FR-008–FR-011, FR-035 (single transfer presentation), FR-036 (operation date).
+- **Dependencies** `TRANSACTIONS-001` for the current-balance and account lifecycle integration.
+
+### TRANSACTIONS-004 — Manage recurring income and expenses
+
+- **ID** `TRANSACTIONS-004`
+- **Title** Manage recurring income and expenses
+- **Status** Pending
+- **Description** Let users set up and change weekly, monthly, or yearly series and manage individual occurrences.
+- **Objective** Track repeated receipts and payments using the ordinary entry rules.
+- **Scope** Add series setup, listing, change and cancellation previews, and access to individual occurrences. Resolve occurrences through a requested end date, including earlier eligible pending occurrences, without unbounded future generation. Reuse settlement and correction from manual entries.
+- **Acceptance Criteria**
+  - A series requires a start date, a supported frequency, an active account, and a matching visible category. Its end date is optional. A bounded request returns each eligible occurrence once, including earlier still-pending items. Repeat or concurrent requests produce no duplicates. A due occurrence remains pending until explicitly settled.
+  - A monthly series anchored on January 31 uses the last day of February and returns to March 31. An annual series anchored on February 29 uses February 28 in common years and February 29 in leap years.
+  - A preview identifies affected pending occurrences due today or later in the user's time zone. For an open-ended series, it shows the effective date and schedule criteria. Confirmation rechecks eligibility and applies the change atomically. Dismissing leaves everything intact. Overdue and settled occurrences remain available for individual correction, and individually deleted occurrences stay deleted.
+  - Outstanding recurrence commitments block archival even before their occurrences are persisted. Persisted series and occurrence references protect the linked account and category from deletion and block opening-balance changes, including for a series with no generated occurrences. Settlement uses the actual date and amount once.
+- **Requirements** FR-006, FR-008–FR-010, FR-012–FR-018, FR-020, FR-022, FR-025–FR-028, FR-054 (occurrence eligibility).
+- **Dependencies** `TRANSACTIONS-001` and `TRANSACTIONS-002`.
+
+### TRANSACTIONS-005 — Manage installment expenses
+
+- **ID** `TRANSACTIONS-005`
+- **Title** Manage installment expenses
+- **Status** Pending
+- **Description** Let users schedule a purchase as monthly pending expenses and manage the resulting plan and installments.
+- **Objective** Track each payment separately and charge the account only when an installment is paid.
+- **Scope** Add plan setup and listing, atomic creation of the finite installment set, and plan edit and cancellation previews. Accept the total, installment count, first expected payment date, payment account, and expense category. Reuse expense settlement and individual correction.
+- **Acceptance Criteria**
+  - A BRL 100.00 purchase in three installments creates exactly three expenses with the selected account and category. Their amounts are BRL 33.33, BRL 33.33, and BRL 33.34. The final installment absorbs the difference so the amounts total BRL 100.00. For a first due date of January 31, the next dates are the last day of February and March 31.
+  - A failed creation leaves no partial plan. Retrying the same submission creates no duplicate plan or expenses. A bounded query returns each eligible installment through its end date once, including earlier installments still pending. Each stays pending until explicitly paid. Settlement updates that installment using its actual date. The plan total and card statement payment create no separate movements.
+  - Preview and confirmation restrict plan changes to pending installments due today or later in the user's time zone. Declining preserves the plan. Overdue and paid installments remain available for individual correction, and individually deleted installments stay deleted.
+  - Only paid installments affect the current balance. Outstanding installments block archival, and persisted plan and installment references protect linked accounts and categories from deletion and block opening-balance changes, including for a plan with no remaining installments.
+- **Requirements** FR-006, FR-008–FR-010, FR-017–FR-019, FR-021–FR-022, FR-025–FR-028, FR-054 (installment eligibility). [Credit-card purchases in V1](REQUIREMENTS.md#credit-card-purchases-in-v1)
+- **Dependencies** `TRANSACTIONS-002` for expense operations and `TRANSACTIONS-004` for the schedule change workflow.
 
 ## Cash Flow
 
