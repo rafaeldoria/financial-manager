@@ -156,6 +156,64 @@ The future Transactions backlog covers movement workflows. Entries owns income, 
 
 ## Categories
 
+Categories is a backlog area within Laravel's `Entries` module. Each slice includes the Laravel API and React SPA. Use the authenticated layout, shared controls and feedback, and the [design system](DESIGN_SYSTEM.md). Use same-origin Sanctum sessions and CSRF protection for writes. Derive custom category ownership from the session and enforce visibility and write rules in Laravel. [Module responsibilities](ARCHITECTURE.md#application-modules-and-responsibilities)
+
+Before implementation, resolve the applicable API contract planning decisions and deliver verified-email access. The temporary Identity exception applies only to Identity. Verify each slice with two-user API feature tests against the dedicated MySQL test database, including direct requests using the other user's category IDs where applicable. Check affected SPA interactions by keyboard at mobile and desktop widths in both themes. [Development and test rules](DEVELOPMENT_RULES.md#tests)
+
+The [category requirements](REQUIREMENTS.md#categories) define the shared predefined catalog and custom category rules. The Transactions slices must meet the future integration criteria before enabling the corresponding flows. Define which additional financial references count as use before persisting them, including any qualifying recurring or installment references. Defer archival and reactivation to Transactions planning, when the effects on category selection, existing entries, and schedules can be evaluated.
+
+### CATEGORIES-001 — List predefined categories and create custom categories
+
+- **ID** `CATEGORIES-001`
+- **Title** List predefined categories and create custom categories
+- **Status** Pending
+- **Description** Let users browse the shared predefined catalog and create their own income and expense categories.
+- **Objective** Give each user a list that combines the predefined set with their own categories and makes the type and origin clear.
+- **Scope** Add category persistence, initialize the shared [predefined set](REQUIREMENTS.md#initial-predefined-catalog), and provide authenticated Laravel list and create operations. Add a Categories page and create form in React. Require a name and either `income` or `expense` when creating a custom category. The saved type is immutable.
+- **Acceptance Criteria**
+  - Two verified users with no custom categories see the same predefined category IDs, names, and types. The list matches the complete initial catalog, and the SPA conveys type and origin in text.
+  - A valid submission for each type saves a custom category for the signed-in user. Its name, type, and custom origin appear in the list and persist after reloading.
+  - Laravel rejects a missing or invalid name and a missing or unsupported type without creating a category. The form associates errors with the relevant fields, and the list handles loading, empty, and error states.
+  - With custom categories for two users, each list includes the predefined set and only that user's custom categories. A supplied owner ID cannot create a category for another user. Unauthenticated and unverified users cannot list or create categories.
+- **Future integration criteria**
+  - Entry forms offer predefined categories and the user's own custom categories of the matching type. On each income or expense write, Laravel requires the resulting record to reference a valid category of that type. Tests cover successful assignment from both sources and rejection of missing, unknown, wrong-type, and other-user custom category IDs without creating or changing an entry.
+- **Requirements** FR-006, FR-023, FR-024, FR-027 (type display and future matching), FR-028 (future assignment).
+- **Dependencies** `FRONTEND-001`, `IDENTITY-002`, and verified-email access. Assignment verification belongs to the future Transactions slices that save entries.
+
+### CATEGORIES-002 — Rename custom categories
+
+- **ID** `CATEGORIES-002`
+- **Title** Rename custom categories
+- **Status** Pending
+- **Description** Let users rename their own custom categories.
+- **Objective** Keep category names useful while preserving category identity, ownership, and type.
+- **Scope** Add a Laravel rename operation and a prefilled React form that reuses the creation controls. Offer editing only for the signed-in user's custom categories. The name is the only editable field.
+- **Acceptance Criteria**
+  - An owner can save a valid name and see it in the list and edit form after reloading. The category ID, owner, and type stay the same.
+  - The SPA offers only the name for editing. Laravel rejects a missing or invalid name or an attempted type change. A rejected request leaves the category unchanged, and the form displays relevant validation feedback.
+  - The SPA offers no edit action for predefined categories. Laravel rejects direct rename requests for predefined categories and preserves the shared catalog.
+  - With two users, each can rename their own custom category. Direct requests to load the other user's category for editing or to rename it are rejected without disclosing or changing its data. A supplied owner ID cannot transfer ownership.
+- **Requirements** FR-006, FR-025, FR-027.
+- **Dependencies** `CATEGORIES-001`.
+
+### CATEGORIES-003 — Delete unused custom categories
+
+- **ID** `CATEGORIES-003`
+- **Title** Delete unused custom categories
+- **Status** Pending
+- **Description** Let users confirm deletion of their own custom categories without financial links.
+- **Objective** Remove unused custom categories while preserving financial records and their references.
+- **Scope** Add a delete action and accessible confirmation dialog to the Categories page. Require confirmation and enforce ownership and deletion eligibility in Laravel at deletion time. Verify deletion before financial links exist. The future Transactions slices protect the links they introduce.
+- **Acceptance Criteria**
+  - The confirmation dialog identifies the category and offers cancel and delete actions. Canceling sends no delete request and leaves the category in the list. A request without confirmation leaves the category intact.
+  - After confirming, an owner can delete an unused custom category. It disappears from the list and remains absent after reloading.
+  - The SPA offers no delete action for predefined categories. Laravel rejects direct deletion requests for predefined categories and preserves the shared catalog.
+  - With two users, each can delete their own unused custom category. A confirmed direct request using the other user's category ID is rejected and leaves that category intact.
+- **Future integration criteria**
+  - A confirmed direct deletion request is rejected for a category linked to a saved income or expense or to another reference that counts as use. The category and linked records remain intact, and the SPA explains that the category is in use. Concurrent assignment and deletion cannot leave a dangling reference. Verify these cases when each qualifying reference is introduced.
+- **Requirements** FR-006, FR-026, FR-028 (preservation of entry associations).
+- **Dependencies** `CATEGORIES-001`. Verification of linked-category rejection belongs to the future Transactions slices that introduce qualifying references.
+
 ## Transactions
 
 ## Cash Flow

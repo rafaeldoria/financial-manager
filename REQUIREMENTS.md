@@ -99,12 +99,19 @@ Each acceptance criterion describes an observable result. Where a criterion depe
 
 | ID | Requirement | Acceptance criterion |
 | --- | --- | --- |
-| FR-023 | View predefined categories. | The predefined category set is visible to the user. |
-| FR-024 | Create custom categories. | A saved custom category is available to its owner. |
-| FR-025 | Edit categories. | Changes to a category eligible for editing appear when it is retrieved. |
-| FR-026 | Delete unused categories. | An eligible unused category can be deleted. A category in use cannot be deleted. |
-| FR-027 | Distinguish income categories from expense categories. | Each category is identified by its type and is available for entries of the matching type. |
-| FR-028 | Associate a category with each entry. | Each saved income or expense entry has a category of the appropriate type. |
+| FR-023 | View the shared predefined categories. | Users see the same predefined catalog, including each category's type. |
+| FR-024 | Create custom categories. | A saved custom category belongs exclusively to its creator and is available only to that user. |
+| FR-025 | Rename owned custom categories. | A saved name appears when the category is retrieved. Users cannot edit predefined categories or another user's custom categories. |
+| FR-026 | Delete owned custom categories without financial links after confirmation. | An owner can delete an unused custom category after confirming. Canceling leaves it intact. Users cannot delete predefined categories, another user's custom categories, or categories with financial links. |
+| FR-027 | Distinguish income categories from expense categories. | Each category has an immutable type, `income` or `expense`, and is available for entries of the matching type. An attempt to change the type is rejected. |
+| FR-028 | Associate a category with each entry. | Each saved income or expense entry references a matching predefined category or a matching custom category owned by the user. |
+
+#### Initial predefined catalog
+
+| Type | Categories |
+| --- | --- |
+| `income` | Salary, Self-employment, Investment income, Other income |
+| `expense` | Housing, Food, Transport, Health, Education, Leisure, Other expenses |
 
 ### Financial dashboard
 
@@ -196,7 +203,7 @@ Open items are classified by when they should be resolved: **Planning** decision
 | Movement corrections | Allow direct editing and confirmed deletion of completed movements. Use the corrected records in history, balances, projections, and indicators for every affected period. Respect the archived-account and negative-balance rules. Apply both account effects of a transfer correction atomically. | — |
 | Recurrence and installments | Support weekly, monthly, and yearly recurrence with a required start date and optional end date. Set up monthly installments from the purchase total, installment count, and first date. The installment amounts sum exactly to the total. Include every eligible occurrence once through the selected projection end date, including earlier entries that are still pending. Record receipt or payment explicitly. | Calendar edge cases and distribution of rounding differences are defined during implementation planning. |
 | Schedule edits and cancellations | Preview affected occurrences before confirmation. Apply series and plan changes only to pending occurrences with expected dates on or after today in the user's time zone. Preserve overdue and settled occurrences and allow individual corrections under the existing rules. Update projections from the resulting schedule and movement records. | — |
-| Categories | Categories are split between income and expenses. Each income or expense entry has a category. Only unused categories are eligible for deletion. | The predefined category list and the references that count as use are **TBD (Implementation)**. |
+| Categories | Predefined categories are shared and read-only for users. The creator owns a custom category and can edit only its name. Category type is immutable. Only the owner can delete an unused custom category, with confirmation. Any saved income or expense referencing a category counts as use. | Define additional references that count as use during Transactions implementation. Defer the decision on category archival and reactivation to Transactions planning. |
 | Monthly dashboard totals and result | Count only received income and paid expenses in the local calendar month of their actual receipt or payment. Use the same rules for manual entries, recurring occurrences, and installments. Exclude internal transfers, pending entries, and account opening balances, including balances of accounts created during the month. Calculate the result by subtracting the displayed expense total from the displayed income total. | — |
 | Dashboard and history | The history returns one entry per matching movement. Apply the period filter to the expected date for pending entries, the actual date for completed entries, and the date of the operation for transfers. The projected balance applies its own carry-forward rule. The account filter matches both transfer directions. The type filter combines with the other active filters. | Transfer treatment in other reports and category grouping period are **TBD (Planning)**. Search matching is **TBD (Implementation)**. |
 | AI-assisted writes | Conversational creation of income and expense entries requires user confirmation. | Confirmation flow, scope of document access, and interaction history policy are **TBD (Planning)** for the post-V1 scope. |
