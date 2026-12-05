@@ -121,7 +121,7 @@ The future Transactions backlog covers movement workflows. Entries owns income, 
 
 - **ID** `ACCOUNTS-003`
 - **Title** Delete an account without financial links
-- **Status** Pending
+- **Status** Done
 - **Description** Let users remove an account they own when it has no financial links.
 - **Objective** Allow removal of unused accounts while preserving the integrity of financial records.
 - **Scope** Add the delete action for accounts without financial links and show the outcome in the SPA.
@@ -133,6 +133,7 @@ The future Transactions backlog covers movement workflows. Entries owns income, 
   - The Entries recurrence and installment tasks verify that each linked series or plan prevents deletion even when it has no generated occurrences.
 - **Requirements** FR-006, FR-010 (deletion).
 - **Dependencies** `ACCOUNTS-001`.
+- **Delivery** [Backend PR #6](https://github.com/rafaeldoria/financial-manager-backend/pull/6) and [Frontend PR #7](https://github.com/rafaeldoria/financial-manager-frontend/pull/7).
 
 ### ACCOUNTS-004 — Archive and reactivate a financial account
 
