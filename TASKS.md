@@ -100,7 +100,7 @@ The future Transactions backlog covers movement workflows. Entries owns income, 
 
 - **ID** `ACCOUNTS-002`
 - **Title** Edit a financial account
-- **Status** Pending
+- **Status** Done
 - **Description** Let users edit the name of a financial account they own and change its opening balance while it has no persisted financial links.
 - **Objective** Keep account information up to date through the Accounts page.
 - **Scope** Add the Laravel update operation and a prefilled React edit form that reuses the account form components. Support name and opening-balance editing for the accounts available in this increment.
@@ -114,6 +114,8 @@ The future Transactions backlog covers movement workflows. Entries owns income, 
   - The movement correction and schedule tasks verify that editing stays blocked while any historical movement or other financial link persists. Editing becomes available again after all links are effectively removed. Eligibility uses the remaining persisted records without a separate audit trail for deleted movements.
 - **Requirements** FR-006, FR-008, FR-009.
 - **Dependencies** `ACCOUNTS-001`.
+- **Implementation decisions** Extend the existing [Accounts HTTP contract](backend/README.md#financial-accounts) with owner-scoped detail and partial updates. Validate the changes with MySQL feature tests and Playwright through the Compose proxy.
+- **Delivery** [Backend PR #5](https://github.com/rafaeldoria/financial-manager-backend/pull/5) and [Frontend PR #6](https://github.com/rafaeldoria/financial-manager-frontend/pull/6).
 
 ### ACCOUNTS-003 — Delete an account without financial links
 
