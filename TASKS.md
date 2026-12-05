@@ -166,7 +166,7 @@ The [category requirements](REQUIREMENTS.md#categories) define the shared predef
 
 - **ID** `CATEGORIES-001`
 - **Title** List predefined categories and create custom categories
-- **Status** In Progress
+- **Status** Done
 - **Description** Let users browse the shared predefined catalog and create their own income and expense categories.
 - **Objective** Give each user a list that combines the predefined set with their own categories and makes the type and origin clear.
 - **Scope** Add category persistence, initialize the shared [predefined set](REQUIREMENTS.md#initial-predefined-catalog), and provide authenticated Laravel list and create operations. Add a Categories page and create form in React. Require a name and either `income` or `expense` when creating a custom category. The saved type is immutable.
@@ -180,12 +180,14 @@ The [category requirements](REQUIREMENTS.md#categories) define the shared predef
 - **Requirements** FR-006, FR-023, FR-024, FR-027 (type display and future matching), FR-028 (future assignment).
 - **Dependencies** `FRONTEND-001` and `IDENTITY-002`. Assignment verification belongs to the future Transactions slices that save entries.
 - **Implementation decisions** Document the additive JSON contract in the [backend README](backend/README.md#categories). Validate it with MySQL feature tests and Playwright through the Compose proxy.
+- **Delivery** [Backend PR #8](https://github.com/rafaeldoria/financial-manager-backend/pull/8) and [Frontend PR #9](https://github.com/rafaeldoria/financial-manager-frontend/pull/9).
 
 ### CATEGORIES-002 — Rename custom categories
 
+
 - **ID** `CATEGORIES-002`
 - **Title** Rename custom categories
-- **Status** In Progress
+- **Status** Done
 - **Description** Let users rename their own custom categories.
 - **Objective** Keep category names useful while preserving category identity, ownership, and type.
 - **Scope** Add a Laravel rename operation and a prefilled React form that reuses the creation controls. Offer editing only for the signed-in user's custom categories. The name is the only editable field.
@@ -196,12 +198,13 @@ The [category requirements](REQUIREMENTS.md#categories) define the shared predef
   - With two users, each can rename their own custom category. Direct requests to load the other user's category for editing or to rename it are rejected without disclosing or changing its data. A supplied owner ID cannot transfer ownership.
 - **Requirements** FR-006, FR-025, FR-027.
 - **Dependencies** `CATEGORIES-001`.
+- **Delivery** [Backend PR #8](https://github.com/rafaeldoria/financial-manager-backend/pull/8) and [Frontend PR #9](https://github.com/rafaeldoria/financial-manager-frontend/pull/9).
 
 ### CATEGORIES-003 — Delete unused custom categories
 
 - **ID** `CATEGORIES-003`
 - **Title** Delete unused custom categories
-- **Status** In Progress
+- **Status** Done
 - **Description** Let users confirm deletion of their own custom categories without financial links.
 - **Objective** Remove unused custom categories while preserving financial records and their references.
 - **Scope** Add a delete action and accessible confirmation dialog to the Categories page. Require confirmation and enforce ownership and deletion eligibility in Laravel at deletion time. Verify deletion before financial links exist. The future Transactions slices protect the links they introduce.
@@ -214,6 +217,7 @@ The [category requirements](REQUIREMENTS.md#categories) define the shared predef
   - A confirmed direct deletion request is rejected for a category linked to a saved income or expense or to another reference that counts as use. The category and linked records remain intact, and the SPA explains that the category is in use. Concurrent assignment and deletion cannot leave a dangling reference. Verify these cases when each qualifying reference is introduced.
 - **Requirements** FR-006, FR-026, FR-028 (preservation of entry associations).
 - **Dependencies** `CATEGORIES-001`. Verification of linked-category rejection belongs to the future Transactions slices that introduce qualifying references.
+- **Delivery** [Backend PR #8](https://github.com/rafaeldoria/financial-manager-backend/pull/8) and [Frontend PR #9](https://github.com/rafaeldoria/financial-manager-frontend/pull/9).
 
 ## Transactions
 
