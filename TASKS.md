@@ -139,7 +139,7 @@ The future Transactions backlog covers movement workflows. Entries owns income, 
 
 - **ID** `ACCOUNTS-004`
 - **Title** Archive and reactivate a financial account
-- **Status** Pending
+- **Status** Done
 - **Description** Let users archive eligible linked accounts and reactivate them when needed.
 - **Objective** Keep inactive accounts out of new movement workflows while preserving their financial history.
 - **Scope** Show the active status of accounts in the list. Add the lifecycle operations with the future movement integrations that provide eligible linked accounts.
