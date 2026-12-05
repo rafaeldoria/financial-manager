@@ -79,7 +79,7 @@ The future Transactions backlog covers movement workflows. Entries owns income, 
 
 - **ID** `ACCOUNTS-001`
 - **Title** Create and list financial accounts with current balances
-- **Status** Pending
+- **Status** Done
 - **Description** Let authenticated users register a financial account with a name and opening balance and see it in their account list.
 - **Objective** Give users an authoritative current balance for each account from the first time they open the Accounts page.
 - **Scope** Add Accounts persistence, a create form, and an authenticated list showing account names and current balances returned by Laravel. Reuse the existing layout, fields, buttons, and feedback. For an account with no movements, the current balance equals the opening balance.
@@ -92,7 +92,9 @@ The future Transactions backlog covers movement workflows. Entries owns income, 
   - The Entries tasks that introduce movement records verify that received income and paid expenses contribute to the Accounts current balance by their actual dates and that pending entries leave it unchanged.
   - The Accounts transfer tasks verify that completed transfers contribute on both accounts with opposite signs and that both effects are applied atomically.
 - **Requirements** FR-006, FR-007, FR-008 (current balance before movement integration).
-- **Dependencies** `FRONTEND-001`, `IDENTITY-002`, and verified-email access.
+- **Dependencies** `FRONTEND-001` and `IDENTITY-002`. The email verification flow is deferred with approval for this task. Accounts still requires a verified email. Use verified test users for integration checks.
+- **Implementation decisions** Document the additive JSON contract in the [backend README](backend/README.md#financial-accounts). Use Laravel feature tests and Playwright through the Compose proxy to validate the API and SPA.
+- **Delivery** [Backend PR #4](https://github.com/rafaeldoria/financial-manager-backend/pull/4) and [Frontend PR #5](https://github.com/rafaeldoria/financial-manager-frontend/pull/5).
 
 ### ACCOUNTS-002 — Edit a financial account
 
