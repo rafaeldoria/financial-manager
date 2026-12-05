@@ -42,6 +42,15 @@ Read the sections relevant to the task and inspect the affected files before mak
 3. Any feature that reads or writes private user data must include isolation tests with at least two users, even when the task does not mention FR-006. See [DEVELOPMENT_RULES.md](DEVELOPMENT_RULES.md#tests) for the required coverage.
 4. Report the checks you ran and their results. Identify any checks that did not run and explain why.
 
+## Backlog workflow
+
+Choose one delivery mode at the start of the requested work. **Individual** handles one task through delivery before another begins. **Consolidated** handles multiple requested tasks from the same module sequentially, with implementation, validation, and applicable reviews completed for each task before proceeding. In consolidated mode, get one human approval for the combined delivery after all task reviews and validations pass. Preserve each task's ID and review/test results in the task records or delivery notes.
+
+1. Find the requested task by ID in [TASKS.md](TASKS.md). Read its scope, dependencies, and acceptance criteria. Consult the relevant requirements, architecture, development rules, and affected code. Confirm dependencies are complete and resolve applicable planning decisions before implementation.
+2. Set the task to `In Progress` when implementation begins. Implement only its scope.
+3. Run the required tests and validations, then obtain approval from the applicable reviewers under [Code review](#code-review).
+4. In individual mode, follow [Task delivery](#task-delivery) before starting another task. In consolidated mode, proceed to the next explicitly requested task in the same module after the current task passes its validations and reviews. Deliver the combined work under [Task delivery](#task-delivery) after all requested tasks pass. Do not start tasks outside the requested set.
+
 ## Code review
 
 After implementation and the applicable validations, ask Codex to delegate the review to `backend-reviewer` for changes in `backend/` and `frontend-reviewer` for changes in `frontend/`. Invoke only reviewers for components changed by the task. Pass the task scope, the component's diff or base ref, and the validation results, including any checks that could not run. Each component has its own Git diff. From the workspace root, use `git -C backend` or `git -C frontend` and include new task files and staged changes as applicable. Exclude unrelated work.
@@ -59,6 +68,16 @@ Wait for the relevant reviewers before marking the task complete. Fix `BLOCKING`
 ### Manual invocation
 
 Start a new Codex session from the workspace root and ask for the relevant agent by name. For example, `Use backend-reviewer to review the Identity changes in backend against HEAD. Here are the PHPUnit, Pint, and Larastan results: …` For a frontend change, ask for `frontend-reviewer` and provide the applicable frontend checks. The project agent definitions are in [`.codex/agents/`](.codex/agents/).
+
+## Task delivery
+
+When commit and push are in scope, automatically use [`commit-and-push`](.agents/skills/commit-and-push/SKILL.md) after all applicable reviewers return `APPROVED` and all required tests and validations pass for the final task changes. Follow the authorization rules under [Workspace autonomy](#workspace-autonomy).
+
+In consolidated mode, do not create or reconstruct a branch or commit for each task. Use one task branch per affected repository and one commit per repository for the combined module changes. Before delivery, confirm the final per-repository diff contains only the requested task scopes and matches the reviewed and validated changes. Existing approvals and checks remain valid when the code is unchanged and the task-level traceability confirms they cover the final diff. Include the task IDs in the commit message or body and in the backlog delivery record. Update the backlog and commit the root changes as part of the same consolidated delivery.
+
+For backlog tasks, prepare the `Done` update after implementation, required validations, reviewer approvals, and any required delivery of component changes. Validate the final status edit and include it in the task's planned root repository commit, together with any other root changes for the task.
+
+Treat `Done` as final only after verifying the required commits and pushes, including delivery of the root status update. While authorization is pending or a required commit or push has failed or remains unverified, report the task as `In Progress` and state what remains. If the commit succeeded but the push failed, keep the local commit, report its hash, and follow the skill's retry checks before pushing it again.
 
 ## Conflicts and open decisions
 
