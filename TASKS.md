@@ -324,7 +324,7 @@ Cash Flow must not introduce Dashboard charts, category grouping, or AI features
 
 - **ID** `CASHFLOW-001`
 - **Title** Browse monthly movements
-- **Status** Backlog
+- **Status** Done
 - **Description** Let users view all movements of a selected calendar month and move between months.
 - **Objective** Provide the authoritative movement list that the other Cash Flow slices extend.
 - **Scope** Create the `Reporting` module and its Public API query for movements in an inclusive month period, returning one item per movement. Add the Cash Flow page with previous, next, and current-month navigation, a paginated list, and status labels. Pending entries use their expected date; completed entries use their actual date; transfers use their operation date.
@@ -342,7 +342,7 @@ Cash Flow must not introduce Dashboard charts, category grouping, or AI features
 
 - **ID** `CASHFLOW-002`
 - **Title** Show monthly balances and totals
-- **Status** Backlog
+- **Status** Done
 - **Description** Show the starting balance, planned and completed income and expenses, the current balance, and the overdue total for the selected month.
 - **Objective** Give users a reconciled monthly position based on the approved balance rules.
 - **Scope** Add the Reporting summary query for the selected month. It derives the period opening balance from opening balances and completed movements before the first day of the month, and uses Accounts and Entries Public APIs for balances and movements. Add the summary cards and their period labels to the Cash Flow page.
@@ -361,7 +361,7 @@ Cash Flow must not introduce Dashboard charts, category grouping, or AI features
 
 - **ID** `CASHFLOW-003`
 - **Title** Show projected balance from recorded movements
-- **Status** Backlog
+- **Status** Done
 - **Description** Show the projected balance at the end of the selected month, beside the current balance, from manual entries and transfers.
 - **Objective** Apply the deterministic FR-054 rules to recorded data, including carry-forward of open pending entries.
 - **Scope** Add the Reporting projection for the selected period. It starts from the CASHFLOW-002 opening balance, applies completed movements in the period, and adds pending income and expenses whose expected dates are on or before the period end, including earlier open entries. Each movement contributes at most once. Show the current and projected balances with explicit labels and the period name. The projected balance is verified through the Reporting API in this slice and displayed only after `CASHFLOW-004` supplies schedule occurrences.
