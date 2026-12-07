@@ -235,6 +235,7 @@ Cash Flow, the projected balance display and calculation, and Dashboard remain f
 
 - **ID** `TRANSACTIONS-001`
 - **Title** Record and manage income
+
 - **Status** Done
 - **Description** Let users create, browse, edit, and delete their pending and received income.
 - **Objective** Bring the first completed movement into the authoritative current balance while preserving account and category integrity.
