@@ -379,7 +379,7 @@ Cash Flow must not introduce Dashboard charts, category grouping, or AI features
 
 - **ID** `CASHFLOW-004`
 - **Title** Include recurrences and installments in projections
-- **Status** Backlog
+- **Status** Done
 - **Description** Add eligible recurring occurrences and installments to the monthly projection and to the movement list.
 - **Objective** Make the projection and the movement list reflect the same scheduled commitments and receipts.
 - **Scope** Add an Entries Public API operation that prepares each user's recurring series through a requested end date by reusing the existing idempotent `Recurrences::resolve()` generation. The SPA calls it with an explicit POST before requesting a period. Cash Flow GET endpoints only read persisted rows, which are deduplicated by the key `(series_id, scheduled_date)`. Installment rows already exist from their creation in `TRANSACTIONS-005`. Reporting uses these rows in CASHFLOW-001 and CASHFLOW-003. If preparation fails, the page shows an error instead of a partial projection.
@@ -396,7 +396,7 @@ Cash Flow must not introduce Dashboard charts, category grouping, or AI features
 
 - **ID** `CASHFLOW-005`
 - **Title** Filter and search movements
-- **Status** Backlog
+- **Status** Done
 - **Description** Let users narrow the Cash Flow list and summary by account, category, movement type, and description.
 - **Objective** Make the approved filters combine correctly with the period, the list, and the summary.
 - **Scope** Add account, category, and type filters (All movements, Income, Expenses, Transfers) and a description search to the Reporting query and the Cash Flow page. Filters combine with the selected month. Category, type, and description filters change only the list and its subtotals. The account filter also scopes balances and projections to that account. Pagination resets when a filter changes.
