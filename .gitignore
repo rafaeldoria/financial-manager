@@ -3,3 +3,4 @@
 /docker/
 /.git-backup/
 /.app-local.*/
+/.claude/settings.local.json

@@ -15,6 +15,7 @@ Read the sections relevant to the task and inspect the affected files before mak
 
 | Task | Reference and responsibility |
 | --- | --- |
+| Development task and status | [TASKS.md](TASKS.md) organizes implementation work by task ID. |
 | Product behavior, financial rules, or acceptance criteria | [REQUIREMENTS.md](REQUIREMENTS.md) defines the approved scope, requirement IDs, business rules, and acceptance scenarios. |
 | Module ownership, API boundaries, stack, or deployment | [ARCHITECTURE.md](ARCHITECTURE.md) describes the [current setup](ARCHITECTURE.md#as-is), [approved target](ARCHITECTURE.md#to-be), and open technical decisions. Start with [module responsibilities](ARCHITECTURE.md#application-modules-and-responsibilities) when a change crosses domains. |
 | Implementation, code review, or tests | [DEVELOPMENT_RULES.md](DEVELOPMENT_RULES.md) provides backend, frontend, persistence, and security conventions, plus the [development workflow](DEVELOPMENT_RULES.md#9-development-workflow) and [test expectations](DEVELOPMENT_RULES.md#tests). Its status is ready for final approval. |
