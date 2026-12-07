@@ -418,3 +418,75 @@ Cash Flow must not introduce Dashboard charts, category grouping, or AI features
 - **Description search** Partial match, ignoring case and accents.
 
 ## Dashboard
+
+The Dashboard is the authenticated landing page after sign-in. It is owned by the `Reporting` module and reuses the Cash Flow Public API and calculations (FR-029–FR-034, FR-054). Reporting reads movements and balances only through the Public APIs of `Entries` and `Accounts`. It must not duplicate the Cash Flow balance, opening-balance, projection, or eligibility rules. Shared aggregation logic is extracted from the Cash Flow query into a Reporting service when a second slice needs it. Each task is a vertical slice with Laravel API and React SPA changes.
+
+All slices require verified-email access, the saved IANA time zone (`America/Sao_Paulo` for the current month and today's date), and exact two-decimal BRL amounts. Verify each slice with two verified users on the dedicated MySQL test database, covering scoped reads, foreign account and category IDs, and archived-account history. Verify affected SPA flows by keyboard at mobile and desktop widths in both themes. [Development rules](DEVELOPMENT_RULES.md#tests) · [Design system](DESIGN_SYSTEM.md) · [Communication rules](ARCHITECTURE.md#synchronous-and-asynchronous-communication)
+
+Charts are implemented with native SVG and CSS using semantic tokens from the shared stylesheet, without adding a chart library. Every chart has a text equivalent, such as a table or labeled values, and the signs and labels carry meaning beyond color. The approved Dashboard decisions are recorded under [Dashboard decisions](#dashboard-decisions).
+
+### DASHBOARD-001 — Show balances and the monthly result
+
+- **ID** `DASHBOARD-001`
+- **Title** Show balances and the monthly result
+- **Status** To Do
+- **Description** Show the consolidated current balance, the projected balance for the current month, received income, paid expenses, and the monthly result on the landing page.
+- **Objective** Give users an authoritative financial position on sign-in, using the same figures as Cash Flow.
+- **Scope** Add a Reporting dashboard summary query for the current month that delegates to the Cash Flow summary and projection logic. Add the `/dashboard` page, make it the post-sign-in destination, and add it to the sidebar navigation. Show summary cards for the consolidated current balance (FR-029), the projected balance labeled with the period (FR-054), received income (FR-030), paid expenses (FR-031), and the monthly result (FR-032). Show a loading state and an error state with retry. Each card shows its period label.
+- **Acceptance Criteria**
+  - The consolidated current balance equals the CASHFLOW-002 value for the same month and the sum of account balances, including archived-account history.
+  - The projected balance equals the CASHFLOW-003 and CASHFLOW-004 value for the current month, including pending occurrences and installments through the month end.
+  - Income, expenses, and the result match the Monthly result acceptance scenarios, including transfers and opening balances excluded and pending entries excluded.
+  - The result equals the displayed income total minus the displayed expense total, with a negative sign when applicable.
+  - Dates and month boundaries use the saved IANA time zone. A user with a saved time zone other than `America/Sao_Paulo` receives the period for that zone.
+  - After sign-in, the user lands on `/dashboard`. Unverified or signed-out users are redirected as they are today.
+  - A failed summary request shows an error with retry and no partial figures. Cards show BRL values in Brazilian format and labels in text, in both themes, at 320 CSS px and desktop widths.
+  - Two-user isolation tests confirm that another user's accounts, entries, and schedules never change any value.
+- **Requirements** FR-029, FR-030, FR-031, FR-032, FR-054, [Monthly result acceptance scenarios](REQUIREMENTS.md#monthly-result-acceptance-scenarios), [Financial dashboard](REQUIREMENTS.md#financial-dashboard).
+- **Dependencies** `CASHFLOW-002`, `CASHFLOW-003`, `CASHFLOW-004`, `IDENTITY-002`.
+
+### DASHBOARD-002 — Compare income and expenses across periods
+
+- **ID** `DASHBOARD-002`
+- **Title** Compare income and expenses across periods
+- **Status** To Do
+- **Description** Show a bar chart and table comparing received income and paid expenses for the recent months, with the monthly result for each month.
+- **Objective** Show how income, expenses, and the result change over time with the same eligibility rules as the monthly totals.
+- **Scope** Add a Reporting query that returns, for each month in a fixed window ending with the current month, the received income, paid expenses, and result. It groups by actual date and uses the same eligibility rules as DASHBOARD-001. Add a responsive SVG bar chart of income and expenses per month, with the same data in an accessible table, and a period label for the window. Cover the six calendar months ending with the current month.
+- **Acceptance Criteria**
+  - Each month's income, expenses, and result equal the values that DASHBOARD-001 returns for that month when it is selected.
+  - The series includes months with no eligible movements as zero, and the window boundaries are inclusive of full calendar months in the user's time zone.
+  - Transfers, pending entries, and opening balances, including balances of accounts created during a month, are excluded from every month.
+  - Negative results appear below the zero line and are labeled with a sign and text, not color alone.
+  - The chart and table expose the same values, the chart has a text alternative, and keyboard users reach the table without a pointer.
+  - The query runs in one grouped read per request, with no writes, and returns the same values for repeated requests.
+  - Two-user isolation tests confirm that another user's movements never change any month.
+- **Requirements** FR-030, FR-031, FR-032, FR-034, [Monthly dashboard totals and result](REQUIREMENTS.md#business-rules), [Financial dashboard](REQUIREMENTS.md#financial-dashboard).
+- **Dependencies** `DASHBOARD-001`, `TRANSACTIONS-001`–`TRANSACTIONS-002`, `CASHFLOW-002`.
+
+### DASHBOARD-003 — Show expenses by category
+
+- **ID** `DASHBOARD-003`
+- **Title** Show expenses by category
+- **Status** To Do
+- **Description** Show the distribution of paid expenses by category for the selected period, with totals and shares.
+- **Objective** Show where money was spent using the approved reporting rules and categories owned by the user.
+- **Scope** Add a Reporting query that groups paid expenses by category for the period, including predefined and owned custom categories. It uses actual payment dates, excludes income, transfers, pending entries, and opening balances, and returns each category total and share of the period total. Add a responsive category breakdown on the landing page, with a horizontal bar or segment view and a table, and a clear empty state.
+- **Acceptance Criteria**
+  - The category totals sum exactly to the DASHBOARD-001 expense total for the same period, with the same cent-precision rules.
+  - Each category appears once. Shares are derived from that total, rounded half-up to two decimals without adjustment, so they may not sum to exactly 100%. When the period has no paid expenses, no shares are shown and the empty state appears.
+  - Income, transfers, pending entries, and opening balances never appear in any category total.
+  - An empty period shows an empty state with no categories and a zero total.
+  - Custom categories appear only for their owner. Another user's categories and entries never appear, and a foreign category ID is rejected in any filter.
+  - The layout works at 320 CSS px and desktop widths in both themes, and the breakdown exposes category names, amounts, and shares in text.
+- **Requirements** FR-033, FR-031, [Monthly dashboard totals and result](REQUIREMENTS.md#business-rules).
+- **Dependencies** `DASHBOARD-001`, `CATEGORIES-001`, `TRANSACTIONS-002`.
+
+### Dashboard decisions
+
+- **Landing page** The Dashboard is the post-sign-in destination at `/dashboard`. Recorded in REQUIREMENTS.md under the financial dashboard section.
+- **Current period** Cards and category grouping cover the current calendar month in the user's time zone. Only the Cash Flow page allows selecting another period.
+- **Projection on the dashboard** The dashboard reuses the Cash Flow projection for the current month. It does not add a new projection rule.
+- **Charts** Use native SVG and CSS with the shared tokens, and no chart library. Charts must have text equivalents.
+- **Comparison window** The six calendar months ending with the current month, including the current month. Months without eligible movements show zero.
+- **Category shares** Rounded half-up to two decimals without adjustment, so they may not sum to exactly 100%. With no paid expenses in the period, no shares are shown.
