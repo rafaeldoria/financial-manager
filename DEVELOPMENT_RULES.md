@@ -56,6 +56,7 @@ Simple CRUD can use Eloquent directly within the owning module while enforcing a
 - Reuse queries, filters, and business rules when current features share their purpose and constraints. Preserve distinct rules such as the dates used for history and projections. Extract shared code when a current use case warrants it.
 - Keep projected and actual amounts distinct. Respect the approved rules for outstanding items, recurring entries, installments, archived accounts, corrections and transfers. See `REQUIREMENTS.md` for the complete behavior and acceptance criteria.
 - Use database transactions for atomic operations. Create, edit, or delete a transfer and apply both account effects in one transaction. Protect concurrent writes against lost updates and duplicate occurrences.
+- Resolve today's date, the current time, and the business time zone in one shared helper, never in scattered `now()` or `config()` calls.
 - Preserve the approved user timezone and date semantics. Treat business dates as dates where no time of day is needed; handle timestamp boundaries consistently with the user's stored IANA timezone.
 - Avoid N+1 queries and unbounded reads; paginate interactive histories.
 - Do not decide in advance whether balances must be stored or derived, or how future occurrences must be materialized. Select balance persistence during implementation and the occurrence generation strategy during planning.
@@ -68,6 +69,8 @@ Simple CRUD can use Eloquent directly within the owning module while enforcing a
 - Follow the approved email/password, verified-email and password-recovery rules. Prefer Laravel-provided mechanisms.
 - Enforce user ownership on every relevant read and write, including direct resource IDs, filters, relationships and both accounts of a transfer. Do not trust a client-supplied user ID as proof of ownership.
 - Use framework protection against injection, mass-assignment vulnerabilities and common web attacks.
+- Handle database exceptions once in `bootstrap/app.php`: log only the error codes and never render SQL, bindings, or exception details. Do not add per-controller `try/catch` for this.
+- Rate-limit authentication by address and by account, and rate-limit authenticated API traffic per user, with Laravel's native limiters. Configure trusted proxies and secure session cookies explicitly for production.
 - Keep credentials and secrets outside version control. Never log passwords, session cookies, credentials or unnecessary financial/personal information. Return safe errors to clients and retain useful diagnostic context internally.
 - Preserve API compatibility between independently versioned frontend and backend. Coordinate breaking changes explicitly; the detailed contract format remains a planning decision.
 
@@ -101,5 +104,7 @@ Simple CRUD can use Eloquent directly within the owning module while enforcing a
 
 - Use PHPUnit and native Laravel testing features. Use database-free unit tests for isolated rules and Laravel feature tests for API behavior. Every test that depends on persistence uses a dedicated MySQL test database isolated from development. See the [backend test setup](backend/README.md#tests). V1 has no minimum coverage percentage.
 - Prioritize financial rules, balances, transfers, atomicity, integrity, and concurrency in critical writes. Cover invalid inputs and failure paths, and test dates, precision, schedules, and historical corrections when affected.
+- Derive expected values from the approved requirements and acceptance criteria, never from the current output, and check that a critical test fails when its rule is broken. Test lock-dependent writes with real concurrent MySQL connections in separate processes, not with sequential calls.
+- Share fixtures and sign-in helpers through `tests/Concerns` instead of copying them between test classes.
 - Test authentication and authorization. For features subject to FR-006, use at least two users and verify isolation on the relevant API reads and writes, including requests that supply another user's IDs.
 - Check affected React interactions and error states. Use the project's existing lint, format, type, build, and test tools as applicable. Agree on new tooling only when needed.
