@@ -235,7 +235,8 @@ Cash Flow, the projected balance display and calculation, and Dashboard remain f
 
 - **ID** `TRANSACTIONS-001`
 - **Title** Record and manage income
-- **Status** Pending
+
+- **Status** Done
 - **Description** Let users create, browse, edit, and delete their pending and received income.
 - **Objective** Bring the first completed movement into the authoritative current balance while preserving account and category integrity.
 - **Scope** Add the income form, detail, paginated history, and settlement and correction actions. Integrate account balances and lifecycle and the category assignment and deletion checks before income can create financial links.
@@ -252,7 +253,7 @@ Cash Flow, the projected balance display and calculation, and Dashboard remain f
 
 - **ID** `TRANSACTIONS-002`
 - **Title** Record and manage expenses
-- **Status** Pending
+- **Status** Done
 - **Description** Let users create, browse, edit, and delete pending and paid expenses, including single-payment card purchases.
 - **Objective** Track payment commitments and update current balances when payment is recorded.
 - **Scope** Reuse the income workflow patterns for expense forms, details, and history. Apply expense category and account eligibility rules. Add the payment confirmation flow and support card purchases through the ordinary pending expense form.
@@ -268,7 +269,7 @@ Cash Flow, the projected balance display and calculation, and Dashboard remain f
 
 - **ID** `TRANSACTIONS-003`
 - **Title** Transfer money between accounts
-- **Status** Pending
+- **Status** Done
 - **Description** Let users record, browse, edit, and delete transfers between their accounts.
 - **Objective** Move funds between accounts while preserving the combined balance and a single transfer record.
 - **Scope** Add the Accounts transfer API and React form, list, and correction actions for the amount, operation date, source, and destination. A transfer has two distinct accounts and requires no category.
@@ -283,7 +284,7 @@ Cash Flow, the projected balance display and calculation, and Dashboard remain f
 
 - **ID** `TRANSACTIONS-004`
 - **Title** Manage recurring income and expenses
-- **Status** Pending
+- **Status** Done
 - **Description** Let users set up and change weekly, monthly, or yearly series and manage individual occurrences.
 - **Objective** Track repeated receipts and payments using the ordinary entry rules.
 - **Scope** Add series setup, listing, change and cancellation previews, and access to individual occurrences. Resolve occurrences through a requested end date, including earlier eligible pending occurrences, without unbounded future generation. Reuse settlement and correction from manual entries.
@@ -299,7 +300,7 @@ Cash Flow, the projected balance display and calculation, and Dashboard remain f
 
 - **ID** `TRANSACTIONS-005`
 - **Title** Manage installment expenses
-- **Status** Pending
+- **Status** Done
 - **Description** Let users schedule a purchase as monthly pending expenses and manage the resulting plan and installments.
 - **Objective** Track each payment separately and charge the account only when an installment is paid.
 - **Scope** Add plan setup and listing, atomic creation of the finite installment set, and plan edit and cancellation previews. Accept the total, installment count, first expected payment date, payment account, and expense category. Reuse expense settlement and individual correction.
