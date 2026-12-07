@@ -314,4 +314,107 @@ Cash Flow, the projected balance display and calculation, and Dashboard remain f
 
 ## Cash Flow
 
+Cash Flow is a backlog area owned by the `Reporting` module, which reads movements and balances only through the Public APIs of `Entries` and `Accounts`. It provides the monthly movement view, period balances, the FR-054 projection, and the query filters. Each task is a vertical slice with Laravel API and React SPA changes. Reporting calculations use the existing movement and balance rules without duplicating them, and transfers appear once in general views while contributing zero net effect to consolidated figures (FR-029, FR-035, FR-038).
+
+All slices require verified-email access, the saved IANA time zone, which is `America/Sao_Paulo` for the period and today's date, and exact two-decimal BRL amounts. Verify each slice with two verified users on the dedicated MySQL test database, covering scoped reads, foreign account and category IDs in filters, and archived-account history. Verify affected SPA flows by keyboard at mobile and desktop widths in both themes. [Development rules](DEVELOPMENT_RULES.md#tests) · [Design system](DESIGN_SYSTEM.md) · [Communication rules](ARCHITECTURE.md#synchronous-and-asynchronous-communication)
+
+Cash Flow must not introduce Dashboard charts, category grouping, or AI features. The approved Cash Flow decisions are recorded under [Cash Flow decisions](#cash-flow-decisions). Cash Flow screens and projected balances are released only after `CASHFLOW-004`, so no partial schedule data is presented as complete.
+
+### CASHFLOW-001 — Browse monthly movements
+
+- **ID** `CASHFLOW-001`
+- **Title** Browse monthly movements
+- **Status** Backlog
+- **Description** Let users view all movements of a selected calendar month and move between months.
+- **Objective** Provide the authoritative movement list that the other Cash Flow slices extend.
+- **Scope** Create the `Reporting` module and its Public API query for movements in an inclusive month period, returning one item per movement. Add the Cash Flow page with previous, next, and current-month navigation, a paginated list, and status labels. Pending entries use their expected date; completed entries use their actual date; transfers use their operation date.
+- **Acceptance Criteria**
+  - The default period is the current month in the user's time zone. Navigation sets the first and last calendar days of the month, and times on both boundary dates are included. A transfer on June 30 appears in June and not in July.
+  - A pending expense expected on May 31 appears once in May and not in June. After payment on June 3, it appears in June and not in May, and its details show both dates.
+  - Income, expenses, and transfers appear once each. A transfer shows its amount, source account, and destination account, and never appears as two rows.
+  - Pending rows show overdue, due today, or future from the API, based on today in the user's time zone and independent of the selected month. Completed rows show no pending label.
+  - Archived accounts keep their historical movements in the list, labeled as archived. Foreign movements never appear.
+  - Pagination uses a stable order and does not change totals or item identity across pages.
+- **Requirements** FR-035, FR-036, FR-054 (pending labels), [History period filter scenarios](REQUIREMENTS.md#history-period-filter-acceptance-scenarios).
+- **Dependencies** `TRANSACTIONS-001`–`TRANSACTIONS-005` and `ACCOUNTS-004` for archived-account history.
+
+### CASHFLOW-002 — Show monthly balances and totals
+
+- **ID** `CASHFLOW-002`
+- **Title** Show monthly balances and totals
+- **Status** Backlog
+- **Description** Show the starting balance, planned and completed income and expenses, the current balance, and the overdue total for the selected month.
+- **Objective** Give users a reconciled monthly position based on the approved balance rules.
+- **Scope** Add the Reporting summary query for the selected month. It derives the period opening balance from opening balances and completed movements before the first day of the month, and uses Accounts and Entries Public APIs for balances and movements. Add the summary cards and their period labels to the Cash Flow page.
+- **Acceptance Criteria**
+  - The opening balance equals the account opening balances plus completed movements dated before the period start, including historical contributions from archived accounts.
+  - Completed income and expenses use actual dates within the month. Pending income and expenses use expected dates within the month. Overdue pending entries are summed separately and are not restricted to the selected month.
+  - Transfers are excluded from income and expense totals. They change individual account balances but net to zero in consolidated figures.
+  - The current balance reflects only completed movements. The consolidated current balance equals the sum of account balances, and archived accounts contribute their historical balance effect.
+  - Cents-precision examples from the monthly result scenarios produce the expected totals, including an income of 0.10 and 0.20 and an expense of 0.10 with a result of 0.20 (completed only).
+  - An account created during the month shows its opening balance on a separate line. It is not counted as income and does not change the period's starting balance.
+  - Summary totals match the unfiltered list totals for the same month, and a second user's data changes no value.
+- **Requirements** FR-008, FR-029 (transfer neutrality and archived contributions), FR-054 (opening balance), [Business rules](REQUIREMENTS.md#business-rules).
+- **Dependencies** `CASHFLOW-001`, `ACCOUNTS-004`, `TRANSACTIONS-001`–`TRANSACTIONS-003`.
+
+### CASHFLOW-003 — Show projected balance from recorded movements
+
+- **ID** `CASHFLOW-003`
+- **Title** Show projected balance from recorded movements
+- **Status** Backlog
+- **Description** Show the projected balance at the end of the selected month, beside the current balance, from manual entries and transfers.
+- **Objective** Apply the deterministic FR-054 rules to recorded data, including carry-forward of open pending entries.
+- **Scope** Add the Reporting projection for the selected period. It starts from the CASHFLOW-002 opening balance, applies completed movements in the period, and adds pending income and expenses whose expected dates are on or before the period end, including earlier open entries. Each movement contributes at most once. Show the current and projected balances with explicit labels and the period name. The projected balance is verified through the Reporting API in this slice and displayed only after `CASHFLOW-004` supplies schedule occurrences.
+- **Acceptance Criteria**
+  - A pending expense expected on May 31 and still open affects the June projection and does not appear in the June history. Once paid, its actual-date effect applies.
+  - A pending income expected after the period end does not affect the projection. A pending entry expected on the period end is included.
+  - Completed transfers within the period change each account but not the consolidated projection. Pending entries do not change the current balance.
+  - Repeated requests with the same records and period return the same amount. The projection uses exact two-decimal arithmetic.
+  - Labels overdue, due today, and future are computed by the API and are independent of the selected period.
+  - Two-user isolation tests confirm that another user's pending entries never enter a projection.
+- **Requirements** FR-054, FR-036 (carry-forward), FR-029, [Projected balance](REQUIREMENTS.md#business-rules), [History period filter scenarios](REQUIREMENTS.md#history-period-filter-acceptance-scenarios).
+- **Dependencies** `CASHFLOW-002`. Schedule occurrences are added in `CASHFLOW-004`, which must complete before the projected balance is displayed.
+
+### CASHFLOW-004 — Include recurrences and installments in projections
+
+- **ID** `CASHFLOW-004`
+- **Title** Include recurrences and installments in projections
+- **Status** Backlog
+- **Description** Add eligible recurring occurrences and installments to the monthly projection and to the movement list.
+- **Objective** Make the projection and the movement list reflect the same scheduled commitments and receipts.
+- **Scope** Add an Entries Public API operation that prepares each user's recurring series through a requested end date by reusing the existing idempotent `Recurrences::resolve()` generation. The SPA calls it with an explicit POST before requesting a period. Cash Flow GET endpoints only read persisted rows, which are deduplicated by the key `(series_id, scheduled_date)`. Installment rows already exist from their creation in `TRANSACTIONS-005`. Reporting uses these rows in CASHFLOW-001 and CASHFLOW-003. If preparation fails, the page shows an error instead of a partial projection.
+- **Acceptance Criteria**
+  - An occurrence dated after the period end is excluded. Earlier pending occurrences are included once in the projection.
+  - A settled occurrence counts only through its actual date. A deleted occurrence stays out of the list and the projection.
+  - A BRL 100.00 purchase in three installments contributes BRL 33.33, BRL 33.33, and BRL 33.34 on its expected dates. A monthly series anchored on January 31 uses the last day of February and then March 31.
+  - Repeated requests and concurrent requests produce no duplicate rows or projection amounts. Cash Flow GET requests perform no writes.
+  - A series with no end date is bounded only by the requested period end. The query uses the owner's scope, and a second user's series and plans never contribute.
+- **Requirements** FR-015, FR-020, FR-021, FR-036, FR-054 (scheduled occurrences), [Scheduled movement forecast scenarios](REQUIREMENTS.md#scheduled-movement-forecast-acceptance-scenarios), [Recurrence and installments](REQUIREMENTS.md#business-rules).
+- **Dependencies** `CASHFLOW-003`, `TRANSACTIONS-004`, `TRANSACTIONS-005`.
+
+### CASHFLOW-005 — Filter and search movements
+
+- **ID** `CASHFLOW-005`
+- **Title** Filter and search movements
+- **Status** Backlog
+- **Description** Let users narrow the Cash Flow list and summary by account, category, movement type, and description.
+- **Objective** Make the approved filters combine correctly with the period, the list, and the summary.
+- **Scope** Add account, category, and type filters (All movements, Income, Expenses, Transfers) and a description search to the Reporting query and the Cash Flow page. Filters combine with the selected month. Category, type, and description filters change only the list and its subtotals. The account filter also scopes balances and projections to that account. Pagination resets when a filter changes.
+- **Acceptance Criteria**
+  - The account filter returns movements for that account. A transfer appears as an outflow for its source and as an inflow for its destination.
+  - The category filter returns only movements with the selected category. Transfers have no category and do not match it.
+  - The type filter returns only the selected type. All movements applies the other filters without a type restriction. Each matching transfer appears once in the general view.
+  - The search returns movements whose descriptions contain the text, ignoring case and accents. `%` and `_` in the search text match literally. Foreign accounts and categories are rejected.
+  - Category, type, and description filters leave balances and projections unchanged. With an account filter, balances and projections equal the values of that account for the selected period.
+- **Requirements** FR-035, FR-036, FR-037, FR-038, FR-039, FR-040, [Movement type filter scenarios](REQUIREMENTS.md#movement-type-filter-acceptance-scenarios).
+- **Dependencies** `CASHFLOW-001` and `CASHFLOW-002`. The account filter extends the balance and projection scope of `CASHFLOW-002` and `CASHFLOW-003`.
+
+### Cash Flow decisions
+
+- **Transfers** Transfers are not part of income or expense totals and have zero net effect in consolidated figures. They appear in the list and change individual account balances.
+- **Filters** Category, type, and description filters change only the list and its subtotals. The account filter scopes balances, totals, and projections to that account.
+- **Accounts created during the period** Their opening balance is shown on a separate line. It is not income and does not change the period's starting balance.
+- **Schedule preparation** Reuse `Recurrences::resolve()` through an explicit, idempotent POST before a period is requested. Cash Flow GET requests only read persisted rows. Installment rows already exist from their creation.
+- **Description search** Partial match, ignoring case and accents.
+
 ## Dashboard
