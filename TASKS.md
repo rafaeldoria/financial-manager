@@ -417,4 +417,75 @@ Cash Flow must not introduce Dashboard charts, category grouping, or AI features
 - **Schedule preparation** Reuse `Recurrences::resolve()` through an explicit, idempotent POST before a period is requested. Cash Flow GET requests only read persisted rows. Installment rows already exist from their creation.
 - **Description search** Partial match, ignoring case and accents.
 
+## Credit Card
+
+Credit Card is a functional backlog section, not an architectural module. It extends the Transactions and Cash Flow slices with credit-card purchase identification, a card-only Cash Flow filter, and bulk payment of pending expenses. It introduces no card entity, card management, credit limits, billing-cycle closing, statement management, or automatic due-date calculation. Each task is a vertical slice with Laravel API and React SPA changes that reuse the existing `Entries`, `Accounts`, `Reporting`, and Cash Flow components, services, hooks, and financial rules.
+
+All slices require verified-email access, the saved IANA time zone (`America/Sao_Paulo` for the application's current period and today's date), exact two-decimal BRL amounts, and the Laravel-owned negative-balance rule. Verify each slice with two verified users on the dedicated MySQL test database, covering scoped reads, foreign account and category IDs, and rejected operations without side effects. Verify affected SPA flows by keyboard at mobile and desktop widths in both themes. [Development rules](DEVELOPMENT_RULES.md#tests) · [Design system](DESIGN_SYSTEM.md) · [Credit-card purchases in V1](REQUIREMENTS.md#credit-card-purchases-in-v1)
+
+**Known limitation.** The `is_credit_card` flag does not identify which card made a purchase. The feature cannot distinguish between different cards, and every card purchase is grouped under the single flag. Card identity, limits, and statements remain outside this section.
+
+**Requirements.** [Credit-card purchases in V1](REQUIREMENTS.md#credit-card-purchases-in-v1) was updated to approve the required `purchase_date`. The expected and actual payment dates still determine Cash Flow. Existing expenses are not backfilled with fictitious purchase dates.
+
+### CREDITCARD-001 — Credit card purchase identification
+
+- **ID** `CREDITCARD-001`
+- **Title** Credit card purchase identification
+- **Status** Planned
+- **Description** Let users mark expenses and installment purchases as credit-card purchases and record the original purchase date.
+- **Objective** Preserve card purchase context on expenses without changing how balances or projections are calculated.
+- **Scope** Add the `is_credit_card` boolean, default `false`, and the `purchase_date` date to expenses in `Entries`. Expose both fields in the expense create and edit forms and in the installment plan creation form. Copy the card flag and purchase date to every installment created from one purchase. Reuse the existing expense validation, ownership, and category rules.
+- **Acceptance Criteria**
+  - A new or existing expense defaults to `is_credit_card = false`. The create and edit forms save the flag and purchase date, and reloading shows the saved values. A credit-card purchase requires a purchase date; Laravel rejects it when missing. Existing expenses keep an empty purchase date and are not backfilled.
+  - Installment creation stores the same purchase date and card flag on every installment. Each installment keeps its own amount and expected payment date, and the plan total is unchanged.
+  - `purchase_date` is informational. Changing it does not alter balances, projections, totals, or the expected and actual payment dates used by Cash Flow and the Dashboard.
+  - Income and transfers do not accept the card flag or purchase date.
+  - Failed creation or edit leaves no partial plan, installment, or changed expense. Repeating the same submission creates no duplicate.
+  - Two-user isolation tests confirm that a foreign expense or plan cannot be read or edited through these fields.
+- **Requirements** FR-006, FR-017, FR-018, FR-021, FR-022, [Credit-card purchases in V1](REQUIREMENTS.md#credit-card-purchases-in-v1) (requires update for `purchase_date`, see prerequisite above).
+- **Dependencies** `TRANSACTIONS-002` and `TRANSACTIONS-005`.
+- **Implementation decisions** Store the card flag and purchase date on the expense record. Installment plans propagate them to each generated installment. Do not add a card entity or card identifier.
+
+### CREDITCARD-002 — Cash Flow credit card filter
+
+- **ID** `CREDITCARD-002`
+- **Title** Cash Flow credit card filter
+- **Status** Planned
+- **Description** Let users show only credit-card expense purchases in the Cash Flow movement list.
+- **Objective** Let users review card purchases within the existing Cash Flow filters without changing the balance or projection.
+- **Scope** Add a "Credit card only" switch to the Cash Flow filters, off by default. Pass the flag to the `Reporting` movement query and the Cash Flow page. Mark credit-card purchases visibly in the movement list. The filter changes only the movement list and its subtotals.
+- **Acceptance Criteria**
+  - With the switch off, the list is unchanged. With it on, the list contains only expenses with `is_credit_card = true`, and transfers and income never appear.
+  - The switch combines with the period, account, category, type, and description filters. Pagination resets when it changes.
+  - Each credit-card purchase shows a visible text label in the list, not color alone.
+  - Subtotals reflect only the filtered list. The summary cards for current balance and projected balance do not change when the switch toggles.
+  - The switch and label work with the keyboard at mobile and desktop widths in both themes.
+  - Two-user isolation tests confirm that another user's credit-card purchases never appear in the filtered list.
+- **Requirements** FR-035, FR-036, FR-037, FR-038, FR-039, FR-040, [Cash Flow decisions](#cash-flow-decisions).
+- **Dependencies** `CREDITCARD-001`, `CASHFLOW-005`.
+- **Implementation decisions** Extend the existing `Reporting` movement query with a filter. Do not change the balance or projection queries of `CASHFLOW-002` and `CASHFLOW-003`.
+
+### CREDITCARD-003 — Bulk expense payment
+
+- **ID** `CREDITCARD-003`
+- **Title** Bulk expense payment
+- **Status** Planned
+- **Description** Let users mark all eligible pending card-purchase expenses of one account and due date as paid in one confirmed action.
+- **Objective** Settle a batch of pending card purchases atomically, reusing the existing expense payment rules.
+- **Scope** Add a "Mark all as paid" button in the top-right corner of the Cash Flow Movements section. It is enabled when a specific account is selected, the credit card filter is on, and eligible pending expenses exist. If the eligible expenses have different due dates, the user selects the target due date. Add a Laravel operation that settles the eligible expenses in one transaction, and reuse the existing negative-balance confirmation.
+- **Acceptance Criteria**
+  - The button appears only when a specific account, the credit card filter, and at least one eligible pending expense are present. Otherwise it is hidden.
+  - The preview includes every eligible record matching the active filters, not only the current page, and the confirmation reflects that full set. Each record must be an owned, pending, non-archived expense with `is_credit_card = true` and the selected account.
+  - When eligible expenses have different expected dates, the user selects one date. The operation settles only expenses with that date.
+  - The confirmation request sends the confirmed expense IDs, count, total, effective date, and `submission_id`. Laravel settles exactly those expenses. If the eligible set or any amount differs from the confirmed set at write time, Laravel rejects the request without side effects, and the user must confirm again.
+  - The confirmation shows account, expected date, number of expenses, total amount in BRL, and the effective payment date, which defaults to today in the user's time zone. Confirmation uses the existing negative-balance warning and confirmation rule, which names the exact resulting balance.
+  - The request is atomic. Any failure or declined confirmation leaves every expense and balance unchanged. Laravel rechecks eligibility, account state, and the resulting balance at write time, using row locks on the expenses and the account.
+  - Repeating the same `submission_id`, or a concurrent submission, does not pay an expense twice or change balances twice. Already-paid expenses are rejected without side effects, and a retry returns the original result as defined by the existing `submission_id` rules.
+  - The operation updates the existing expenses to paid with the actual payment date and creates no new expense, transfer, or installment record. The expected dates are preserved.
+  - Balances, totals, and projections in Cash Flow and Dashboard update after success. Two-user isolation tests confirm that another user's expenses are never affected.
+  - The confirmation dialog and its controls work with the keyboard at mobile and desktop widths in both themes.
+- **Requirements** FR-008, FR-017, FR-022, FR-054, FR-006, [Negative balances](REQUIREMENTS.md#business-rules), [Credit-card purchases in V1](REQUIREMENTS.md#credit-card-purchases-in-v1).
+- **Dependencies** `CREDITCARD-002`, `TRANSACTIONS-002`, `CASHFLOW-005`.
+- **Implementation decisions** Apply the payment through the `Entries` Public API from a Laravel HTTP action, following the single-transaction coordination pattern used by the expense workflow. Reuse the `submission_id` mechanism from [Development rules](DEVELOPMENT_RULES.md) for the bulk payment request. Lock the selected expenses and the account, then recheck state inside the transaction. The SPA prevents repeated submission while the request is pending.
+
 ## Dashboard
