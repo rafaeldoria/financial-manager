@@ -24,9 +24,9 @@ This preparatory work provides shared UI building blocks for the React SPA.
 
 ## Identity
 
-Registration and login with an unverified email address are a temporary authorized exception for this Identity increment only (`IDENTITY-001` and `IDENTITY-002`). Email verification and email service integration are deferred for this increment. The MVP still requires verification for registration and authentication under [FR-001](REQUIREMENTS.md#user-accounts-and-authentication) and the [authentication rules](REQUIREMENTS.md#business-rules), as reflected in [ARCHITECTURE.md](ARCHITECTURE.md#synchronous-and-asynchronous-communication) and [DEVELOPMENT_RULES.md](DEVELOPMENT_RULES.md#6-api-authentication-and-security).
+Registration and login with an unverified email address were a temporary authorized exception for `IDENTITY-001` and `IDENTITY-002`. `IDENTITY-003` to `IDENTITY-005` complete the essential Identity flows: logout, email verification, and password recovery, with Resend as the email provider through Laravel's native mail transport. A user with an unverified email address can still sign in, but only to verify the address. Every financial module requires a verified email under [FR-001](REQUIREMENTS.md#user-accounts-and-authentication) and the [authentication rules](REQUIREMENTS.md#business-rules), as reflected in [ARCHITECTURE.md](ARCHITECTURE.md#synchronous-and-asynchronous-communication) and [DEVELOPMENT_RULES.md](DEVELOPMENT_RULES.md#6-api-authentication-and-security).
 
-Completing these tasks leaves the verification portion of FR-001 and the logout portion of FR-002 open. Password recovery (FR-003), profile management (FR-004), password changes (FR-005), and financial data isolation (FR-006) remain MVP requirements. MFA and other additional authentication mechanisms are outside this increment.
+Profile management (FR-004), password changes (FR-005), and financial data isolation (FR-006) remain MVP requirements outside these tasks. MFA and other additional authentication mechanisms are outside this increment. Use only Laravel's native session, email verification, notification, mail, and password broker mechanisms. Queues and workers, and custom email, token, or authentication services, are out of scope.
 
 Before implementing the affected task, resolve the applicable planning decisions for password policy and the API contract using the source documents above.
 
@@ -64,6 +64,59 @@ Before implementing the affected task, resolve the applicable planning decisions
 - **Requirements** FR-002 (login).
 - **Dependencies** `IDENTITY-001`.
 - **Implementation decisions** Use the existing bcrypt credential format and the same-origin Sanctum session. Limit login to five credential failures per minute per IP. Document the additive HTTP contract in the [backend README](backend/README.md#login) and validate it with MySQL feature tests and Playwright through the Compose proxy.
+
+### IDENTITY-003 — Log out
+
+- **ID** `IDENTITY-003`
+- **Title** Log out
+- **Status** Done
+- **Description** Let signed-in users end their session from the authenticated layout.
+- **Objective** Discard the session and its data so no previous session state remains usable, including in other tabs.
+- **Scope** Add a logout endpoint using Laravel's session guard with Sanctum's same-origin session and CSRF protection. Add a sign-out action to the authenticated layout. Reuse the existing HTTP client, cross-tab session notification, and login page.
+- **Acceptance Criteria**
+  - Logging out invalidates the server session, regenerates the CSRF token, and the former session cookie no longer resolves a user on `GET /api/user` or financial endpoints.
+  - A logout request without valid CSRF protection does not end the session. A two-user test confirms that logging out one user leaves the other user's session active.
+  - The SPA shows a pending state, redirects to the login page on success, and shows an error with a retry when the request fails.
+  - Other open tabs stop showing the previous user's data and ask the user to sign in again. Back navigation does not restore the signed-out pages' data.
+- **Requirements** FR-002 (log out).
+- **Dependencies** `IDENTITY-002`.
+- **Implementation decisions** Answer `204` even when no session exists, so a repeated logout is harmless. Document the contract in the [backend README](backend/README.md#logout).
+
+### IDENTITY-004 — Verify and resend the email address
+
+- **ID** `IDENTITY-004`
+- **Title** Verify and resend the email address
+- **Status** Done
+- **Description** Require every user to verify their email address with a link sent by email.
+- **Objective** Restrict financial modules to verified users and let unverified users complete or repeat verification.
+- **Scope** Use Laravel's native `MustVerifyEmail`, verification notification, and signed, expiring URLs. Send the notification after registration and add an authenticated resend endpoint with rate limiting. Add the SPA verification notice page, which also receives the outcome of the link. Integrate Resend through Laravel's native mail transport for this and the recovery flow, with `MAIL_MAILER=log` available for development. Document the configuration in the [backend README](backend/README.md#email). Keep the existing `verified` middleware on financial routes.
+- **Acceptance Criteria**
+  - Registering sends one verification notification to the new address. A failure to send does not undo the registration and is logged without the address or link.
+  - The signed link verifies the matching user, with or without an existing session. A tampered, expired, mismatched, or unknown link changes nothing, and the SPA explains that the link is invalid or expired. An already verified user opening the link again sees a success state.
+  - A signed-in unverified user sees the notice page, can resend the email, and is told how long to wait when rate limited. A failure to send is reported with a retry option. A verified user is not sent another email.
+  - Unverified users receive `403` from every financial endpoint and the SPA directs them to the notice page. Verified users keep their access.
+  - Links use the configured `APP_URL` and work locally and in production. Automated tests use `Notification::fake()` and never contact Resend.
+- **Requirements** FR-001 (email verification), FR-002 (access of verified users).
+- **Dependencies** `IDENTITY-001`, `IDENTITY-002`.
+- **Implementation decisions** Registration keeps the visitor signed out. Verification links are relative signed URLs under `/api/email/verify/{id}/{hash}` joined to `APP_URL`, so the proxy host does not affect the signature. Links expire after 60 minutes. Resend is limited to six requests per minute per user.
+
+### IDENTITY-005 — Recover and reset the password
+
+- **ID** `IDENTITY-005`
+- **Title** Recover and reset the password
+- **Status** Done
+- **Description** Let users who forgot their password request a link by email and choose a new password.
+- **Objective** Restore access to an account through its verified email address without revealing which addresses are registered.
+- **Scope** Use Laravel's native password broker, reset notification, and token store. Add the Forgot password option to the login page, the request form, and the reset form with the existing password policy. Reuse the mail configuration from `IDENTITY-004`.
+- **Acceptance Criteria**
+  - The request answers the same generic result for unknown, unverified, throttled, and verified addresses. Only a verified address receives a notification, and a failure to send is logged without changing the answer.
+  - The reset link opens the SPA form. A valid token sets the new password, which then works for login while the previous password is rejected. The token cannot be used a second time and expires after 60 minutes.
+  - A wrong, expired, or reused token and an unknown address produce the same error. A weak password is rejected with the password policy messages. A reset for one user leaves another user's password unchanged.
+  - The request and reset endpoints are rate limited by IP and answer `429` with `Retry-After`.
+  - The forms show loading, success, error, and validation states in both themes. Automated tests use `Notification::fake()` and never contact Resend.
+- **Requirements** FR-003.
+- **Dependencies** `IDENTITY-004`.
+- **Implementation decisions** The link points to `APP_URL/reset-password/{token}?email=…`. The broker's own per-user throttle of 60 seconds counts as a generic success. Document the contract in the [backend README](backend/README.md#password-recovery).
 
 ## Accounts
 
