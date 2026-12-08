@@ -425,24 +425,24 @@ All slices require verified-email access, the saved IANA time zone (`America/Sao
 
 **Known limitation.** The `is_credit_card` flag does not identify which card made a purchase. The feature cannot distinguish between different cards, and every card purchase is grouped under the single flag. Card identity, limits, and statements remain outside this section.
 
-**Requirements.** [Credit-card purchases in V1](REQUIREMENTS.md#credit-card-purchases-in-v1) was updated to approve the required `purchase_date`. The expected and actual payment dates still determine Cash Flow. Existing expenses are not backfilled with fictitious purchase dates.
+**Requirements.** [Credit-card purchases in V1](REQUIREMENTS.md#credit-card-purchases-in-v1) was updated to approve `purchase_date` on any expense or installment purchase, optional for ordinary expenses and required for credit-card purchases. The expected and actual payment dates still determine Cash Flow. Existing expenses are not backfilled with fictitious purchase dates.
 
 ### CREDITCARD-001 — Credit card purchase identification
 
 - **ID** `CREDITCARD-001`
 - **Title** Credit card purchase identification
-- **Status** Planned
+- **Status** Done
 - **Description** Let users mark expenses and installment purchases as credit-card purchases and record the original purchase date.
 - **Objective** Preserve card purchase context on expenses without changing how balances or projections are calculated.
-- **Scope** Add the `is_credit_card` boolean, default `false`, and the `purchase_date` date to expenses in `Entries`. Expose both fields in the expense create and edit forms and in the installment plan creation form. Copy the card flag and purchase date to every installment created from one purchase. Reuse the existing expense validation, ownership, and category rules.
+- **Scope** Add the `is_credit_card` boolean, default `false`, and the optional `purchase_date` date to expenses in `Entries`; `purchase_date` is required when `is_credit_card` is true. Expose both fields in the expense create and edit forms and in the installment plan creation form. Copy the card flag and purchase date to every installment created from one purchase. Reuse the existing expense validation, ownership, and category rules.
 - **Acceptance Criteria**
-  - A new or existing expense defaults to `is_credit_card = false`. The create and edit forms save the flag and purchase date, and reloading shows the saved values. A credit-card purchase requires a purchase date; Laravel rejects it when missing. Existing expenses keep an empty purchase date and are not backfilled.
+  - A new or existing expense defaults to `is_credit_card = false`. The create and edit forms save the flag and purchase date, which an ordinary expense may also carry, and reloading shows the saved values. A credit-card purchase requires a purchase date; Laravel rejects it when missing. Existing expenses keep an empty purchase date and are not backfilled.
   - Installment creation stores the same purchase date and card flag on every installment. Each installment keeps its own amount and expected payment date, and the plan total is unchanged.
   - `purchase_date` is informational. Changing it does not alter balances, projections, totals, or the expected and actual payment dates used by Cash Flow and the Dashboard.
   - Income and transfers do not accept the card flag or purchase date.
   - Failed creation or edit leaves no partial plan, installment, or changed expense. Repeating the same submission creates no duplicate.
   - Two-user isolation tests confirm that a foreign expense or plan cannot be read or edited through these fields.
-- **Requirements** FR-006, FR-017, FR-018, FR-021, FR-022, [Credit-card purchases in V1](REQUIREMENTS.md#credit-card-purchases-in-v1) (requires update for `purchase_date`, see prerequisite above).
+- **Requirements** FR-006, FR-017, FR-018, FR-021, FR-022, [Credit-card purchases in V1](REQUIREMENTS.md#credit-card-purchases-in-v1) (updated for `purchase_date`, see prerequisite above).
 - **Dependencies** `TRANSACTIONS-002` and `TRANSACTIONS-005`.
 - **Implementation decisions** Store the card flag and purchase date on the expense record. Installment plans propagate them to each generated installment. Do not add a card entity or card identifier.
 
@@ -450,7 +450,7 @@ All slices require verified-email access, the saved IANA time zone (`America/Sao
 
 - **ID** `CREDITCARD-002`
 - **Title** Cash Flow credit card filter
-- **Status** Planned
+- **Status** Done
 - **Description** Let users show only credit-card expense purchases in the Cash Flow movement list.
 - **Objective** Let users review card purchases within the existing Cash Flow filters without changing the balance or projection.
 - **Scope** Add a "Credit card only" switch to the Cash Flow filters, off by default. Pass the flag to the `Reporting` movement query and the Cash Flow page. Mark credit-card purchases visibly in the movement list. The filter changes only the movement list and its subtotals.
@@ -469,7 +469,7 @@ All slices require verified-email access, the saved IANA time zone (`America/Sao
 
 - **ID** `CREDITCARD-003`
 - **Title** Bulk expense payment
-- **Status** Planned
+- **Status** Done
 - **Description** Let users mark all eligible pending card-purchase expenses of one account and due date as paid in one confirmed action.
 - **Objective** Settle a batch of pending card purchases atomically, reusing the existing expense payment rules.
 - **Scope** Add a "Mark all as paid" button in the top-right corner of the Cash Flow Movements section. It is enabled when a specific account is selected, the credit card filter is on, and eligible pending expenses exist. If the eligible expenses have different due dates, the user selects the target due date. Add a Laravel operation that settles the eligible expenses in one transaction, and reuse the existing negative-balance confirmation.
