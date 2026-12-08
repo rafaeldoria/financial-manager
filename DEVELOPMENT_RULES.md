@@ -78,7 +78,10 @@ Simple CRUD can use Eloquent directly within the owning module while enforcing a
 
 - Follow the existing React toolchain and use a pragmatic feature/domain-oriented organization when it improves cohesion. Confirm the concrete folder structure and conventions against the repository before adopting them.
 - Keep components focused on presentation and interaction. Extract reusable components, hooks and API clients only when the behavior warrants reuse or separation.
-- Centralize reusable HTTP/authentication behavior without building an unnecessary abstraction framework.
+- Centralize reusable HTTP/authentication behavior without building an unnecessary abstraction framework. Components call the API only through the shared client, which owns CSRF, `X-Session-Context`, status classification (401, 403, 404, 409/419, 422, 429 with `Retry-After`, other failures) and URLs. The SPA stays same-origin and has no API base URL setting.
+- Never resend a financial write automatically after an unknown outcome. A creation carries a client-generated `submission_id` that is reused for retries of the same submission and replaced only when the server reports it belongs to different details.
+- Show a refusal that needs the user's decision (for example `negative_balance`) as a confirmation, and resend with the confirmation. Never treat a refusal as success, and never show an incomplete projection as final.
+- Share formatting (money, dates, business time zone), page states, dialogs, and class strings instead of copying them per page. Remove unused code, styles, and assets in the change that makes them unused.
 - Treat the backend as the authority for financial values, permissions and business validation. Client-side calculations and validation may support interaction, but must not override server results.
 - Handle loading, empty, success and error states. Prevent accidental duplicate submissions and show required confirmation/warning flows.
 - Follow the [design system](DESIGN_SYSTEM.md) for visual consistency and accessibility. Reuse existing tokens, layouts, and components before introducing new variants or page-specific styles.
@@ -107,4 +110,7 @@ Simple CRUD can use Eloquent directly within the owning module while enforcing a
 - Derive expected values from the approved requirements and acceptance criteria, never from the current output, and check that a critical test fails when its rule is broken. Test lock-dependent writes with real concurrent MySQL connections in separate processes, not with sequential calls.
 - Share fixtures and sign-in helpers through `tests/Concerns` instead of copying them between test classes.
 - Test authentication and authorization. For features subject to FR-006, use at least two users and verify isolation on the relevant API reads and writes, including requests that supply another user's IDs.
-- Check affected React interactions and error states. Use the project's existing lint, format, type, build, and test tools as applicable. Agree on new tooling only when needed.
+- Frontend: use Vitest and React Testing Library (`npm test`), which run in the frontend CI job along with lint and build. Playwright stays local and outside CI. Replace `fetch` with the shared fake API and assert the requests sent and each documented answer; do not mock the modules under test.
+- Frontend tests derive expected values from the requirements and the backend contract, never from current output. Cover positive, negative, and boundary cases and the states loading, error, success, and empty. A behavior change needs a test that fails when its rule is broken: check this by temporarily breaking the rule. Avoid snapshots, assertions on internal state, and coverage targets.
+- Cover for every affected flow: each HTTP status it can receive (including 429 and its wait), confirmation of negative balances for creation, edit, and deletion across one or several accounts, duplicate submissions and retries with the same `submission_id`, stale responses after navigation, and session changes between tabs.
+- Use the project's existing lint, format, type, build, and test tools as applicable. Agree on new tooling only when needed.
