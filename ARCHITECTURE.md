@@ -14,13 +14,13 @@ Versions below come from manifests, lockfiles, and local Docker configuration. O
 | Laravel | `^13.17` declared and `13.44.1` resolved. | [Manifest](backend/composer.json), [lockfile](backend/composer.lock) |
 | React frontend | JavaScript with JSX. React and React DOM `19.3.1`, Vite `8.3.8`, and the Vite React plugin `6.3.0`. | [Manifest](frontend/package.json), [lockfile](frontend/package-lock.json) |
 | Node.js and npm | The frontend image uses `node:lts-bookworm-slim` and runs `npm ci`. Vite requires Node `^20.19.0` or `>=22.12.0`. The image leaves the exact Node and npm versions floating. | [Dockerfile](docker/frontend.Dockerfile), [lockfile](frontend/package-lock.json) |
-| Database | MySQL uses the floating `mysql:latest` tag unless a version is configured. Laravel connects through PDO MySQL. | [Compose](docker/compose.yaml), [Dockerfile](docker/backend.Dockerfile), [environment example](backend/.env.example) |
+| Database | PostgreSQL 17 with the pinned `postgres:17-alpine` image, locally and in CI. Laravel connects through `pdo_pgsql`. | [Compose](docker/compose.yaml), [Dockerfile](docker/backend.Dockerfile), [environment example](backend/.env.example) |
 | Local orchestration | Docker Compose. The CLI available during review was `5.8.1`. | [Compose](docker/compose.yaml) |
 | Development tools | PHPUnit `12.5.45`, Laravel Pint `1.32.3`, Larastan `3.15.0` with PHPStan `2.3.7`, and Oxlint `1.94.0`, resolved in the lockfiles. | [Backend lockfile](backend/composer.lock), [frontend lockfile](frontend/package-lock.json) |
 
 ### Style, organization, and responsibilities
 
-The local starter uses a client-server architecture. React renders the browser UI, Laravel serves a JSON API, and MySQL provides the database connection.
+The local starter uses a client-server architecture. React renders the browser UI, Laravel serves a JSON API, and PostgreSQL provides the database connection.
 
 | Path | Responsibility today |
 | --- | --- |
@@ -32,15 +32,15 @@ The local starter uses a client-server architecture. React renders the browser U
 flowchart LR
     Browser["Browser running React"] -->|HTTP GET /api/health| Vite["Vite development server and proxy"]
     Vite -->|HTTP /api/health| Laravel["Laravel JSON API"]
-    Laravel -->|SQL SELECT 1| MySQL["MySQL"]
-    MySQL --- Volume["Named Docker volume"]
+    Laravel -->|SQL SELECT 1| PostgreSQL["PostgreSQL 17"]
+    PostgreSQL --- Volume["Named Docker volume"]
 ```
 
 ### Communication and persistence
 
-- **Synchronous.** The frontend uses HTTP through Vite. Laravel queries MySQL and returns the result in the same request. All three services use the default Compose network. Compose binds the frontend and backend ports to localhost. MySQL has no published host port. [Vite config](frontend/vite.config.js) · [Health route](backend/routes/api.php) · [Compose](docker/compose.yaml)
+- **Synchronous.** The frontend uses HTTP through Vite. Laravel queries PostgreSQL and returns the result in the same request. All three services use the default Compose network. Compose binds the frontend and backend ports to localhost. PostgreSQL has no published host port. [Vite config](frontend/vite.config.js) · [Health route](backend/routes/api.php) · [Compose](docker/compose.yaml)
 - **Asynchronous.** The local configuration sets `QUEUE_CONNECTION=sync`. The repository contains no application worker, scheduler configuration, or background workflow. [Environment example](backend/.env.example) · [Compose](docker/compose.yaml)
-- **Persistence.** MySQL uses a named volume whose name includes the configured image tag. No financial schema or migrations are present. Local cache and session drivers use files. PHPUnit uses a dedicated schema and MySQL account in the same instance. [Compose](docker/compose.yaml) · [Backend test setup](backend/README.md#tests)
+- **Persistence.** PostgreSQL uses the `postgres-data` named volume. Local cache and session drivers use files. PHPUnit uses a dedicated database and a non-superuser test role in the same instance. `PUBLIC` access to the other databases is revoked, so the test role cannot reach the development database. [Compose](docker/compose.yaml) · [Backend test setup](backend/README.md#tests)
 
 ## TO-BE
 
@@ -121,11 +121,11 @@ Apply corrections directly to movement records after enforcing account state and
 
 Paid expenses and transfers can produce negative balances. The UI warns and asks for confirmation, and the core enforces confirmation before committing an operation that would result in a negative balance (FR-011, FR-022). The core checks account state and the resulting balance when recording the movement, so a prior UI check cannot bypass the write rules. The transfer keeps its single transaction after confirmation. The domain records real financial activity. Overdraft limit management is outside V1.
 
-Use Eloquent and MySQL for persistence. Production database configuration is **TBD (Planning)**. Schema, migrations, and calculated-balance persistence are **TBD (Implementation)**. See [business rules](REQUIREMENTS.md#business-rules).
+Use Eloquent and PostgreSQL for persistence. Email uniqueness is case-insensitive through a unique index on `lower(email)`, and the application stores and looks up emails in lowercase. Production database configuration is **TBD (Planning)**. Schema, migrations, and calculated-balance persistence are **TBD (Implementation)**. See [business rules](REQUIREMENTS.md#business-rules).
 
 ### Test strategy
 
-Use PHPUnit and native Laravel testing features. Unit tests for isolated rules can run without a database. All persistence tests use a dedicated MySQL test database isolated from the development database. V1 has no minimum coverage percentage. [Backend test setup](backend/README.md#tests)
+Use PHPUnit and native Laravel testing features. Unit tests for isolated rules can run without a database. All persistence tests use a dedicated PostgreSQL test database and a non-superuser test role isolated from the development database. V1 has no minimum coverage percentage. [Backend test setup](backend/README.md#tests)
 
 ### Movement history
 
@@ -146,7 +146,8 @@ The interaction contract with the core application and AI provider, process boun
 | Status | Decision or open point | Rationale and trade-off |
 | --- | --- | --- |
 | Open-item classification | **Planning** items are resolved during implementation planning. **Implementation** items are resolved during development using established practices and the approved requirements. | Keeps product and operational choices explicit while delegating low-level technical details. |
-| Established locally | React web UI and Laravel JSON API with a MySQL connection. | Separates UI and API responsibilities. The setup has separate frontend and backend dependencies and an HTTP boundary to maintain. |
+| Established locally | React web UI and Laravel JSON API with a PostgreSQL connection. | Separates UI and API responsibilities. The setup has separate frontend and backend dependencies and an HTTP boundary to maintain. |
+| Approved database | PostgreSQL 17 (`postgres:17-alpine`, pinned) replaced MySQL as the only database for local development, tests, and CI. Email uniqueness uses a functional unique index on `lower(email)` without extensions. Tests use a dedicated database and a non-superuser role in the same instance, with `PUBLIC` access revoked so the role cannot reach the development database. CI provisions the same kind of role. [Migration plan](docs/plans/MIGRATION_POSTGRESQL.md) | One database engine everywhere, explicit role isolation that a test can verify, and no data migration because the project was not in production. Raw SQL and case- and accent-insensitive matching are written for PostgreSQL, and no compatibility layer is kept. |
 | Established locally | Docker Compose runs the three services with health checks and a persistent database volume. | Provides one local startup path and checks readiness. Development depends on Docker, and floating image tags can introduce build differences. |
 | Established locally | File-based cache and sessions, and synchronous queue configuration. | The local baseline has fewer processes to run. Work sent to the sync queue would execute in the calling process. |
 | Approved V1 behavior | Calculate a deterministic projected balance in the core from the actual opening balance. Include earlier pending income and expenses while they are open, counting each movement at most once. | The forecast reflects accumulated commitments and expected receipts in the closing balance. |

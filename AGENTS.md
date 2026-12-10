@@ -6,8 +6,8 @@ Always start Codex from the `financial-manager/` workspace root. Keep the sole c
 
 ## Project state and target
 
-- `backend/` contains the Laravel JSON API. `frontend/` contains the React SPA built with Vite. `docker/` contains the Docker Compose setup for local development with MySQL. Each component has its own Git repository.
-- The approved target is a domain-oriented Laravel modular monolith using Eloquent and MySQL. Serve the first-party React SPA and API under the same origin with Laravel Sanctum session cookies and CSRF protection.
+- `backend/` contains the Laravel JSON API. `frontend/` contains the React SPA built with Vite. `docker/` contains the Docker Compose setup for local development with PostgreSQL 17. Each component has its own Git repository.
+- The approved target is a domain-oriented Laravel modular monolith using Eloquent and PostgreSQL. Serve the first-party React SPA and API under the same origin with Laravel Sanctum session cookies and CSRF protection.
 
 ## Where to look
 
@@ -39,7 +39,7 @@ Read the sections relevant to the task and inspect the affected files before mak
 ## Implementation and validation
 
 1. Identify the applicable acceptance criteria. Verify the Git root and tracking status before making changes. Make the smallest coherent change and preserve unrelated work.
-2. Review the change against the acceptance criteria and follow the [test expectations](DEVELOPMENT_RULES.md#tests). Use a dedicated MySQL database for persistence tests, separate from the development database within the same MySQL instance.
+2. Review the change against the acceptance criteria and follow the [test expectations](DEVELOPMENT_RULES.md#tests). Use a dedicated PostgreSQL database and a non-superuser test role for persistence tests, separate from the development database within the same PostgreSQL instance. The test role must not reach the development database.
 3. Any feature that reads or writes private user data must include isolation tests with at least two users, even when the task does not mention FR-006. See [DEVELOPMENT_RULES.md](DEVELOPMENT_RULES.md#tests) for the required coverage.
 4. Report the checks you ran and their results. Identify any checks that did not run and explain why.
 

@@ -6,13 +6,13 @@ Financial Manager is a personal finance application for tracking account balance
 
 The planned V1 covers user accounts, financial accounts and transfers, income and expenses, categories, dashboards, movement history, and deterministic balance projections for a selected period. It includes recurring entries and installments and uses BRL. Financial planning and AI are planned for after V1. [Requirements](REQUIREMENTS.md#mvp-scope)
 
-The current starter exposes `GET /api/health`, which checks the MySQL connection. The React screen displays the result. Authentication and financial workflows are planned.
+The current starter exposes `GET /api/health`, which checks the PostgreSQL connection. The React screen displays the result. Authentication and financial workflows are planned.
 
 ## Stack and architecture
 
-The frontend uses React, JavaScript, and Vite. The backend uses PHP, Laravel, and Composer. Docker Compose runs both applications and MySQL locally. During development, Vite proxies `/api` requests to Laravel, which connects to MySQL on the Compose network.
+The frontend uses React, JavaScript, and Vite. The backend uses PHP, Laravel, and Composer. Docker Compose runs both applications and PostgreSQL 17 locally. During development, Vite proxies `/api` requests to Laravel, which connects to PostgreSQL on the Compose network.
 
-The approved target is a domain-oriented Laravel modular monolith using Eloquent and MySQL. The React SPA and JSON API will share an origin and use Laravel Sanctum session cookies with CSRF protection. [Architecture](ARCHITECTURE.md#to-be)
+The approved target is a domain-oriented Laravel modular monolith using Eloquent and PostgreSQL. The React SPA and JSON API will share an origin and use Laravel Sanctum session cookies with CSRF protection. [Architecture](ARCHITECTURE.md#to-be)
 
 | Directory | Responsibility |
 | --- | --- |
@@ -46,7 +46,7 @@ From `financial-manager/`, start or rebuild the environment.
 
 With the default ports, open <http://localhost:5173> for the health screen or <http://localhost:8000/api/health> to check the API directly. For environment settings and troubleshooting, see the README in the Docker checkout.
 
-From the workspace root, stop the services while retaining the MySQL volume.
+From the workspace root, stop the services while retaining the PostgreSQL volume.
 
 ```sh
 docker compose --project-directory docker down
@@ -56,7 +56,7 @@ docker compose --project-directory docker down
 
 Vite hot-reloads changes under `frontend/src/`. Laravel picks up changes under `backend/app/`, `backend/config/`, `backend/database/`, and `backend/routes/` on the next request. Rerun the startup script after changing lockfiles or other files copied into the images.
 
-See the [backend README](backend/README.md#tests) for running PHPUnit with the dedicated MySQL test database. The [frontend README](frontend/README.md#commands) lists the lint and build commands. Check affected interactions in the browser. [Development workflow and tests](DEVELOPMENT_RULES.md#9-development-workflow)
+See the [backend README](backend/README.md#tests) for running PHPUnit with the dedicated PostgreSQL test database. The [frontend README](frontend/README.md#commands) lists the lint and build commands. Check affected interactions in the browser. [Development workflow and tests](DEVELOPMENT_RULES.md#9-development-workflow)
 
 ## Project documentation
 

@@ -1,6 +1,6 @@
 # Migration plan: MySQL to PostgreSQL 17
 
-Status: in progress. Steps 1 to 5 are done. See [Progress](#progress). This plan does not change [TASKS.md](../../TASKS.md).
+Status: in progress. Steps 1 to 6 are done. See [Progress](#progress). This plan does not change [TASKS.md](../../TASKS.md).
 
 ## Purpose and approved decisions
 
@@ -175,15 +175,15 @@ Repositories: `backend/`.
 Repositories: root, `backend/`, `docker/`.
 
 **Checklist**
-- [ ] `ARCHITECTURE.md`: update the as-is table, the diagram, the communication and persistence sections, the persistence line (`Use Eloquent and PostgreSQL`), the test section, and the established-locally row. Record the decision with its rationale: PostgreSQL 17, functional unique index for email, dedicated test role without access to the development database.
-- [ ] `AGENTS.md`: target stack and the dedicated test database rule.
-- [ ] `DEVELOPMENT_RULES.md`: persistence rule and test expectations. Mention `lower(email)`, case-insensitive search (`ilike`), and the teardown rule that keeps global categories.
-- [ ] `README.md` (root): starter description, volume note, and test references.
-- [ ] `backend/README.md`: health check, stack, `.env` variables, PDO extension, test database, and bootstrap guard description.
-- [ ] `docker/README.md`: services, version pinning (no `MYSQL_VERSION`), volume, the development role being the superuser, the test database section and its anchor, the `psql` access command, and the stop and delete volume notes. Update links that pointed to the old anchor (`#mysql-test-database`).
-- [ ] `.claude/agents/backend-reviewer.md` and `.codex/agents/backend-reviewer.toml`: MySQL becomes PostgreSQL. Add the PostgreSQL points the reviewer should check (raw SQL portability, case-insensitive email and search, lock behavior, test role isolation).
-- [ ] `TASKS.md`: do not edit. List the historical MySQL mentions in the delivery notes, and leave the decision to the owner.
-- [ ] Check the links and anchors that changed.
+- [x] `ARCHITECTURE.md`: update the as-is table, the diagram, the communication and persistence sections, the persistence line (`Use Eloquent and PostgreSQL`), the test section, and the established-locally row. Record the decision with its rationale: PostgreSQL 17, functional unique index for email, dedicated test role without access to the development database.
+- [x] `AGENTS.md`: target stack and the dedicated test database rule.
+- [x] `DEVELOPMENT_RULES.md`: persistence rule and test expectations. Mention `lower(email)`, case-insensitive search (`ilike`), and the teardown rule that keeps global categories.
+- [x] `README.md` (root): starter description, volume note, and test references.
+- [x] `backend/README.md`: health check, stack, `.env` variables, PDO extension, test database, and bootstrap guard description.
+- [x] `docker/README.md`: services, version pinning (no `MYSQL_VERSION`), volume, the development role being the superuser, the test database section and its anchor, the `psql` access command, and the stop and delete volume notes. Update links that pointed to the old anchor (`#mysql-test-database`).
+- [x] `.claude/agents/backend-reviewer.md` and `.codex/agents/backend-reviewer.toml`: MySQL becomes PostgreSQL. Add the PostgreSQL points the reviewer should check (raw SQL portability, case-insensitive email and search, lock behavior, test role isolation).
+- [x] `TASKS.md`: do not edit. List the historical MySQL mentions in the delivery notes, and leave the decision to the owner.
+- [x] Check the links and anchors that changed.
 
 **Acceptance criteria**
 - `grep -ri -E 'mysql|mariadb'` over the root documents, READMEs, and agent definitions returns only the allowed exceptions: this plan, historical records in `TASKS.md`, and the ARCHITECTURE decision note that explains the change.
@@ -287,3 +287,11 @@ Migration branch: `chore/postgresql-migration` in `backend/`, `docker/`, and the
 - `tests/bootstrap.php` is identical to the step 1 version. `TestDatabaseTest` asserts that `rolsuper` is false.
 - The provisioning block was first run against a disposable local `postgres:17-alpine` container. On GitHub, Backend CI run 48559437456 on the draft pull request passed: provisioning, PHPUnit (205 tests, 3190 assertions), Pint, and Larastan. Its log shows the test role refused on `financial_manager`. The workflow has no MySQL reference.
 - `backend-reviewer`: `APPROVED`. Optional suggestion not applied: match "permission denied" in the negative connection check. The CI log shows that exact refusal.
+
+### Step 6: done
+
+- Commits: `backend` 33dd1c2 (`README.md`), `docker` a1d92dd (`README.md`), and root (this commit: `ARCHITECTURE.md`, `AGENTS.md`, `DEVELOPMENT_RULES.md`, `README.md`, and both `backend-reviewer` definitions).
+- `ARCHITECTURE.md` records the decision with its rationale in the decisions table, which keeps the only allowed MySQL mention. The `docker/README.md` commit holds only the migration changes. The owner's earlier uncommitted edits to that file (the dashboard and sign-in text, and the `frontend/.env` row) are still uncommitted and untouched.
+- `grep -ri -E 'mysql|mariadb'` over the root documents, the READMEs, and the agent definitions returns only the decision note. Every relative link and anchor in the changed files resolves, including `../docker/README.md#postgresql-test-database`. The documented `psql` commands were run: the development shell connects, the test role sees `app_local_test | app_local_test | f`, and `\c app_local` fails with `permission denied`.
+- `TASKS.md` was not edited. Historical MySQL mentions for the owner to decide on: line 235 (Categories implementation decisions: "Validate it with MySQL feature tests"), plus related wording in lines 66, 125, 170, 214, 277, 279, 372, 477, and 548 (from `grep -n -i mysql TASKS.md`).
+- `backend-reviewer`: `APPROVED` for the reviewer definitions and `backend/README.md`, with no findings.
