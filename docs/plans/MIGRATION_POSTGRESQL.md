@@ -1,6 +1,6 @@
 # Migration plan: MySQL to PostgreSQL 17
 
-Status: in progress. Step 1 is done. See [Progress](#progress). This plan does not change [TASKS.md](../../TASKS.md).
+Status: in progress. Steps 1 and 2 are done. See [Progress](#progress). This plan does not change [TASKS.md](../../TASKS.md).
 
 ## Purpose and approved decisions
 
@@ -89,12 +89,12 @@ Repositories: `docker/`, `backend/`. Docker and the test database ship together,
 Repositories: `backend/`.
 
 **Checklist**
-- [ ] `users`: replace `string('email')->collation(...)->unique()` with a plain `string('email', 254)` and a unique index on `lower(email)` (`CREATE UNIQUE INDEX ... ON users (lower(email))`). Name the index explicitly.
-- [ ] `password_reset_tokens`: remove the MySQL collation. PostgreSQL cannot make a primary key functional, so store the email lowercased and keep it as the primary key. Confirm how Laravel's password broker writes and reads this column before choosing, and document the choice in the migration.
-- [ ] Review every `unsigned*` column (`installment_count`, `sequence`, `revision`, `resource_id`). PostgreSQL ignores `unsigned`. Decide per column whether the rule needs a `CHECK (>= 0)` or whether validation already covers it. Do not add checks without a reason in the requirements.
-- [ ] Confirm that `enum` columns create `CHECK` constraints, `decimal(15,2)` keeps two-decimal precision, and the foreign keys with `nullOnDelete` keep their behavior.
-- [ ] Edit the existing migrations in place. The project has no production data and the databases are recreated, so no new "fix" migrations are needed.
-- [ ] Add a short comment in the email migration explaining why the index is functional.
+- [x] `users`: replace `string('email')->collation(...)->unique()` with a plain `string('email', 254)` and a unique index on `lower(email)` (`CREATE UNIQUE INDEX ... ON users (lower(email))`). Name the index explicitly.
+- [x] `password_reset_tokens`: remove the MySQL collation. PostgreSQL cannot make a primary key functional, so store the email lowercased and keep it as the primary key. Confirm how Laravel's password broker writes and reads this column before choosing, and document the choice in the migration.
+- [x] Review every `unsigned*` column (`installment_count`, `sequence`, `revision`, `resource_id`). PostgreSQL ignores `unsigned`. Decide per column whether the rule needs a `CHECK (>= 0)` or whether validation already covers it. Do not add checks without a reason in the requirements.
+- [x] Confirm that `enum` columns create `CHECK` constraints, `decimal(15,2)` keeps two-decimal precision, and the foreign keys with `nullOnDelete` keep their behavior.
+- [x] Edit the existing migrations in place. The project has no production data and the databases are recreated, so no new "fix" migrations are needed.
+- [x] Add a short comment in the email migration explaining why the index is functional.
 
 **Acceptance criteria**
 - `php artisan migrate:fresh` succeeds on an empty PostgreSQL database and the schema has the functional unique index on `lower(email)`.
@@ -246,3 +246,14 @@ Migration branch: `chore/postgresql-migration` in `backend/`, `docker/`, and the
 - `composer lint` and `composer analyse` pass. The full suite was not run: it is expected to fail until step 4.
 - `grep -ri mysql docker/` finds only `docker/README.md`, which step 6 updates. `docker compose down -v` was not used: the new volume did not exist yet, so `docker compose down` gave the same clean start. The old MySQL volumes (`app_local_mysql-data*`) were left untouched.
 - `backend-reviewer`: `APPROVED`, with one optional suggestion (case-insensitive comparison in the guard), not applied because the provisioning script already rejects uppercase names.
+
+### Step 2: done
+
+- Commit: `backend` 053917e.
+- `users.email`: plain `varchar(254)` with a unique index `users_email_lower_unique` on `lower(email)` and a plain `users_email_index` for lookups, since the application stores and looks up emails in lowercase (`EXPLAIN` uses it). Inserting `A@x.com` and then `a@x.com` violates `users_email_lower_unique`.
+- `password_reset_tokens.email`: plain primary key. Laravel's `DatabaseTokenRepository` writes and reads it with `getEmailForPasswordReset()`, which is the stored lowercase email, never the request input.
+- `unsigned*` columns: no `CHECK` added. `installment_count` (`smallint`) is validated as `between:1,120`, `sequence` is generated from 1 to that count, `revision` starts at 0 and is only incremented by the application, and `resource_id` stores generated ids.
+- Foreign keys: InnoDB indexed every foreign key column implicitly and PostgreSQL does not. Explicit indexes were added for `accounts.user_id`, `categories.user_id`, and `account_id` and `category_id` on `entries`, `recurring_series`, and `installment_plans`, plus `transfers.source_account_id` and `destination_account_id`. Foreign keys already covered by a leading composite index or primary key were left alone.
+- `\d` checked for every table: enums create `CHECK` constraints (`categories.type`, `entries.type`, `recurring_series.type` and `frequency`), amounts are `numeric(15,2)`, `installment_items.entry_id` and `recurring_occurrences.entry_id` are `ON DELETE SET NULL`, and the unique constraints are present.
+- `php artisan migrate:fresh` runs all 10 migrations and seeds the 11 global categories. `composer lint` passes.
+- `backend-reviewer`: `APPROVED`, after one follow-up review for the lookup index that its first suggestion led to.
