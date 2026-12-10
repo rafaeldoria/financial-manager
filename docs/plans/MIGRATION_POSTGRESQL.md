@@ -1,0 +1,248 @@
+# Migration plan: MySQL to PostgreSQL 17
+
+Status: in progress. Step 1 is done. See [Progress](#progress). This plan does not change [TASKS.md](../../TASKS.md).
+
+## Purpose and approved decisions
+
+Replace MySQL with PostgreSQL 17 as the only database for local development, tests, and CI. Behavior visible to users and the API contract stay the same.
+
+| # | Decision |
+| --- | --- |
+| 1 | Image `postgres:17-alpine`, pinned. No floating tag. |
+| 2 | The project is not in production. No data is migrated. Databases and volumes are recreated from scratch. |
+| 3 | Email uniqueness and lookup are case-insensitive through `lower(email)` and a functional unique index. No extensions (`citext` is out). |
+| 4 | Tests use a dedicated database and a dedicated non-superuser role in the same PostgreSQL instance as development. The superuser provisions them. The test role has no access to the development database, including access granted through `PUBLIC`. |
+| 5 | CI uses the same kind of dedicated test role: no superuser, and no exception in the PHPUnit guard. |
+| 6 | Scope includes Docker, migrations, raw SQL, tests, CI, and documentation. |
+| 7 | Work is committed incrementally on migration branches. Nothing is merged before the final validation. |
+
+This is an architecture change. The approval of this plan covers it. Record it in [ARCHITECTURE.md](../../ARCHITECTURE.md) in step 6.
+
+## Ground rules
+
+- **Delivery mode:** individual. Each step is implemented, validated, and reviewed before the next one starts.
+- **Branches and commits:** each affected repository (`backend/`, `docker/`, and the root repository) gets one migration branch, for example `chore/postgresql-migration`. Each approved step is committed and pushed to that branch as one or more incremental commits, using [`commit-and-push`](../../.agents/skills/commit-and-push/SKILL.md). Include the step number in the commit message. Approving this plan authorizes those commits and pushes to the migration branches only.
+- **No merge before the end:** do not merge any migration branch into `main`, and do not mark the work as delivered, until step 7 passes. Merge the three repositories together after the owner approves the final result. This replaces the single-commit rule of consolidated mode for this migration.
+- **Draft pull request:** the Backend CI workflow only runs for pull requests and pushes to `main`. Open a draft pull request for the `backend/` migration branch when step 1 is pushed, so CI runs on every later push. CI stays red until step 5, and that is expected.
+- **Repositories:** verify the Git root before editing. Each step lists the repositories it touches.
+- **Review:** `backend-reviewer` reviews every step that changes `backend/`. Steps that change only `docker/` or root documents have no reviewer agent. Validate them with the listed checks. `frontend/` does not change, so `frontend-reviewer` is not needed. Pass the reviewer the step scope, the diff (`git -C backend diff <base>`), and the validation results, including checks that could not run.
+- **Step done** means checks passed, review `APPROVED` where applicable, and the commit is pushed to the migration branch.
+- **Suite state between steps:** PHPUnit cannot pass completely until step 4. Steps 1 to 3 use the targeted checks listed in each step. Do not weaken or skip tests to get green.
+- **Simplicity:** use native Laravel features. Do not add packages, abstractions, or a database-driver compatibility layer. PostgreSQL is the only supported database.
+
+## Step overview
+
+| Step | Scope | Repositories |
+| --- | --- | --- |
+| 1 | Docker runtime, PostgreSQL service, and test database | `docker/`, `backend/` |
+| 2 | Migrations and case-insensitive email | `backend/` |
+| 3 | Raw SQL and case-insensitive search | `backend/` |
+| 4 | Test suite adaptation | `backend/` |
+| 5 | CI | `backend/` |
+| 6 | Documentation | root, `backend/`, `docker/`, agent definitions |
+| 7 | Full revalidation, manual test, and merge | all |
+
+Order matters. Step 4 needs steps 2 and 3. Step 5 needs step 4. Step 7 needs all others.
+
+## Step 1: Docker runtime, PostgreSQL service, and test database
+
+Repositories: `docker/`, `backend/`. Docker and the test database ship together, because the test database cannot be checked without the service and the service is not useful for this project without it.
+
+**Checklist: service**
+- [x] `compose.yaml`: replace `db` with `postgres:17-alpine`. Use `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` from `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD`. The image makes `POSTGRES_USER` a superuser. Keep it as the development role, which is the simplest option, and state this in the Docker README in step 6.
+- [x] Mount the volume at `/var/lib/postgresql/data`. Rename it from `mysql-data` to `postgres-data`. Because the image is pinned, drop the image tag from the volume name.
+- [x] Healthcheck with `pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"`. Keep the interval, timeout, and retries.
+- [x] `backend.Dockerfile`: install `libpq-dev` and replace `pdo_mysql` with `pdo_pgsql`. Change the generated `.env` defaults to `DB_CONNECTION=pgsql` and `DB_PORT=5432`.
+- [x] `.env.example`: remove `MYSQL_ROOT_PASSWORD` and `MYSQL_VERSION`. Keep the `DB_TEST_*` variables.
+- [x] `frontend.Dockerfile`: replace the "MySQL" texts in the generated status screen with a neutral "database".
+
+**Checklist: test database**
+- [x] Rewrite `provision-test-db.sh` for PostgreSQL with `psql`, run by the superuser inside the `db` container. It must be idempotent, so it works on new and existing volumes.
+  - Validate `DB_TEST_DATABASE` and `DB_TEST_USERNAME`: lowercase letters, digits, and underscores, at most 63 characters. Reject `postgres`, `template0`, `template1`, and the development database and role.
+  - Create the role if it is missing: `LOGIN`, `NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`, `NOINHERIT`. Set or update its password.
+  - Create the database owned by the test role if it is missing. PostgreSQL has no `CREATE DATABASE IF NOT EXISTS`, so check `pg_database` first (`\gexec` or a shell check).
+  - **Isolate the development database:** `REVOKE ALL ON DATABASE <development> FROM PUBLIC`, then grant `CONNECT` only to the development role if it is not already the owner. By default `PUBLIC` can connect to every database, so this revoke is what keeps the test role out. Do the same for the `postgres` database.
+  - **Isolate the test database:** `REVOKE ALL ON DATABASE <test> FROM PUBLIC`, so only its owner and the superuser can connect.
+  - Revoke `CREATE` on the `public` schema from `PUBLIC` in both databases.
+  - Fail with a clear message when the test role already exists as a superuser or with unexpected role attributes, as the MySQL script does with its grants.
+  - Verify at the end with real checks: the test role connects to the test database over TCP and runs `SELECT 1`, and its connection to the development database is refused.
+- [x] `start.sh`: keep the call that provisions the test database after `db` is healthy. Pass the same three `DB_TEST_*` variables.
+- [x] `compose.yaml`: keep the `DB_TEST_*` variables passed to `backend`.
+- [x] `backend/tests/bootstrap.php`: set `DB_CONNECTION` to `pgsql` and reject `postgres` instead of `root`. Keep every other guard: missing credentials, test database equal to the development one, test account equal to the development one, cached testing configuration.
+- [x] `backend/.env.example`: `DB_CONNECTION=pgsql`, `DB_PORT=5432`.
+- [x] `TestDatabaseTest`: assert `pgsql` and use `current_database()` and `current_user`. Rename the test so it no longer mentions MySQL, and remove the `explode`. Add an assertion that the role is not a superuser (`rolsuper` is false).
+
+**Acceptance criteria**
+- `docker compose config` resolves without errors or unset-variable warnings.
+- After `docker compose down -v` and `./start.sh`, all three services are healthy and `GET /api/health` returns `{"status":"ok","database":"connected"}` from the host and through the frontend proxy.
+- Running `./start.sh` a second time, and on a volume created before the script existed, finishes successfully and keeps both databases and their data.
+- The test role is not a superuser. `has_database_privilege` is false for the development database and for `postgres`, and a real connection attempt to the development database fails.
+- `PUBLIC` has no `CONNECT` on the development or test database, checked in `pg_database.datacl`.
+- `TestDatabaseTest` passes in the Compose backend container.
+- PHPUnit still refuses to start with the development database, the development account, the `postgres` account, or missing credentials. Check each case once by hand and record it in the review notes.
+- `grep -ri mysql docker/` returns nothing, except the README text that step 6 updates.
+- No credential other than the existing local development defaults is committed.
+- `backend-reviewer` returns `APPROVED` for the `backend/` part of the diff.
+
+## Step 2: Migrations and case-insensitive email
+
+Repositories: `backend/`.
+
+**Checklist**
+- [ ] `users`: replace `string('email')->collation(...)->unique()` with a plain `string('email', 254)` and a unique index on `lower(email)` (`CREATE UNIQUE INDEX ... ON users (lower(email))`). Name the index explicitly.
+- [ ] `password_reset_tokens`: remove the MySQL collation. PostgreSQL cannot make a primary key functional, so store the email lowercased and keep it as the primary key. Confirm how Laravel's password broker writes and reads this column before choosing, and document the choice in the migration.
+- [ ] Review every `unsigned*` column (`installment_count`, `sequence`, `revision`, `resource_id`). PostgreSQL ignores `unsigned`. Decide per column whether the rule needs a `CHECK (>= 0)` or whether validation already covers it. Do not add checks without a reason in the requirements.
+- [ ] Confirm that `enum` columns create `CHECK` constraints, `decimal(15,2)` keeps two-decimal precision, and the foreign keys with `nullOnDelete` keep their behavior.
+- [ ] Edit the existing migrations in place. The project has no production data and the databases are recreated, so no new "fix" migrations are needed.
+- [ ] Add a short comment in the email migration explaining why the index is functional.
+
+**Acceptance criteria**
+- `php artisan migrate:fresh` succeeds on an empty PostgreSQL database and the schema has the functional unique index on `lower(email)`.
+- Inserting `A@x.com` and `a@x.com` violates the unique index.
+- The `\d` output for each table matches the intended columns, indexes, and constraints. Add the checked list to the review notes.
+- `backend-reviewer` returns `APPROVED`.
+
+## Step 3: Raw SQL and case-insensitive search
+
+Repositories: `backend/`.
+
+**Checklist**
+- [ ] `EntryMovements.php:109`: replace `DATE_FORMAT(actual_date, '%Y-%m')` with `to_char(actual_date, 'YYYY-MM')`. Keep the returned format.
+- [ ] `EntryFacts.php:21` and `:36`: replace `MAX(actual_date IS NULL)` and `MAX(next_date IS NOT NULL)` with `bool_or(...)`. Check how the result is read, since the type changes from integer to boolean.
+- [ ] Description search in `Entries.php:83` and `EntryMovements.php:35`: use `ilike` so the search stays case-insensitive. Keep the escaping with `addcslashes`.
+- [ ] Email lookups: login (the Laravel user provider), registration, forgot password, and reset password must match case-insensitively. Normalize the email to lowercase at the boundary of each flow (request preparation or the existing action) so stored values are lowercase and queries stay simple. The rate limiter in `IdentityServiceProvider` already lowercases. Keep the response for mixed-case input the same as today.
+- [ ] Review every aggregate (`SUM`, `CASE`, `COALESCE`) in `EntryMovements`, `EntryFacts`, `AccountMovements`, and `AccountReports`. Confirm that results keep the exact two-decimal string format that the API returns today (PostgreSQL returns `numeric` as a string with its own scale).
+- [ ] Review `GROUP BY` and `ORDER BY` in the same files for PostgreSQL strictness. Fix only the queries that fail.
+- [ ] Ordering by text (`categories.name`) depends on the database collation. Check whether any requirement or test depends on the order of names with accents or mixed case. If so, choose the simplest fix and document it. If not, leave the default.
+- [ ] `lockForUpdate` usage stays as is. Do not change locking, ordering of locks, or transactions in this step.
+
+**Acceptance criteria**
+- Each changed query is executed against PostgreSQL by a feature test or a manual request, and returns the same values and format as before.
+- Login, registration, forgot password, and reset password accept `User@Example.com` for an account created as `user@example.com`, and registration rejects a second account that differs only by case.
+- Search by description returns the same rows for `cafe`, `CAFE`, and `Cafe`.
+- No `DATE_FORMAT`, `IS NULL` inside `MAX`, or other MySQL-only function remains (`grep` over `backend/app`).
+- `backend-reviewer` returns `APPROVED`.
+
+## Step 4: Test suite adaptation
+
+Repositories: `backend/`.
+
+**Checklist**
+- [ ] `RunsConcurrentRequests`: change the PDO DSN to `pgsql:host=...;port=...;dbname=...`.
+- [ ] **Teardown must keep the global categories** (the rows with `user_id` null, seeded by the migrations). Do not use `TRUNCATE ... CASCADE` and do not truncate `users`: `categories.user_id` references `users`, so `CASCADE` would erase the global categories, and a plain `TRUNCATE users` is refused while that foreign key exists. The test role is not a superuser, so `session_replication_role` is not available either. Use this order instead, with no special privileges:
+  1. `DELETE` the user-owned categories (`user_id` not null).
+  2. `DELETE FROM` the remaining tables in foreign-key order, children first, skipping `migrations` and `categories`.
+  Derive the table list from `Schema::getTableListing()` as today. If a fixed order is simpler and clearer than computing the dependency order, keep a short ordered list in the helper and add a test that fails when a new table is missing from it.
+- [ ] Check whether any test assumes ids restart from 1 after teardown. `DELETE` does not reset sequences, and tests must not depend on specific ids.
+- [ ] `ConcurrentWritesTest`: update the comments. Run it several times to check that locks and the gate PDO behave the same on PostgreSQL. Fix timing or deadlock assumptions only where they fail.
+- [ ] `QueryExceptionHandlingTest`: replace the MySQL error (`HY000`, `2006`) with a PostgreSQL SQLSTATE and message. Confirm what the handler logs as `driver_code` for PostgreSQL and assert that. The test must still prove that no query text or bindings reach the log.
+- [ ] `LoginTest`, `RegisterUserTest`, `AccountsTest`: replace `new QueryException('mysql', ...)` with `'pgsql'`. Rename `test_mysql_enforces_email_uniqueness` and make it cover the case-insensitive rule from step 2.
+- [ ] Add or adjust tests for the behaviors changed in step 3 that are not yet covered: mixed-case email on login, forgot, and reset, and case-insensitive description search.
+- [ ] Keep the two-user isolation tests untouched and passing.
+- [ ] Derive expected values from the requirements, not from the PostgreSQL output.
+
+**Acceptance criteria**
+- `composer test` passes completely in the Compose backend container, with the dedicated test database and the non-superuser test role.
+- After the concurrency tests, the global categories are still present and no user-owned rows remain. Add an assertion for both in the teardown test.
+- Concurrency tests pass in three consecutive runs.
+- `composer lint` and `composer analyse` pass.
+- No test or helper mentions MySQL (`grep -ri mysql backend/tests`).
+- `backend-reviewer` returns `APPROVED`.
+
+## Step 5: CI
+
+Repositories: `backend/`.
+
+**Checklist**
+- [ ] `ci.yml`: replace the `mysql` service with `postgres:17-alpine`. Set `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` to disposable **development-side** credentials (for example `financial_manager`). This user is the service superuser and is never the test user. Use disposable values, valid only inside the job.
+- [ ] Healthcheck: `pg_isready` with the same interval, timeout, and retries.
+- [ ] Map port `5432/tcp` and read it with `job.services.postgres.ports['5432']`.
+- [ ] Add a step before PHPUnit that creates the dedicated test role and database with `psql` as the service superuser. The Ubuntu runner already includes `psql`. Keep it to a few lines: a `NOSUPERUSER NOCREATEDB NOCREATEROLE` role with a password, a database owned by that role, and `REVOKE ALL ON DATABASE ... FROM PUBLIC` on the development and test databases, the same as step 1. The script from `docker/` is not available in the `backend/` repository, so this duplication is intentional and small. Add a comment in the workflow and in the Docker script pointing to each other.
+- [ ] `DB_DATABASE` and `DB_USERNAME` stay the development names, and `DB_TEST_*` use the dedicated role, so the PHPUnit guard passes **without any change or exception**. Do not edit the guard for CI.
+- [ ] Add a check step, or an assertion in `TestDatabaseTest` (already added in step 1), that fails the job if the test role is a superuser.
+- [ ] `setup-php`: replace `pdo_mysql` with `pdo_pgsql`.
+- [ ] Keep action pins and `permissions` as they are. The frontend CI does not change.
+
+**Acceptance criteria**
+- The Backend CI workflow passes on the draft pull request, with PHPUnit, Pint, and Larastan green.
+- The PHPUnit guard in `bootstrap.php` is identical to the one from step 1.
+- The test role in CI is not a superuser and cannot connect to the development database (verified by the `TestDatabaseTest` assertion or a step in the job).
+- The workflow has no reference to MySQL.
+- `backend-reviewer` returns `APPROVED`.
+
+## Step 6: Documentation
+
+Repositories: root, `backend/`, `docker/`.
+
+**Checklist**
+- [ ] `ARCHITECTURE.md`: update the as-is table, the diagram, the communication and persistence sections, the persistence line (`Use Eloquent and PostgreSQL`), the test section, and the established-locally row. Record the decision with its rationale: PostgreSQL 17, functional unique index for email, dedicated test role without access to the development database.
+- [ ] `AGENTS.md`: target stack and the dedicated test database rule.
+- [ ] `DEVELOPMENT_RULES.md`: persistence rule and test expectations. Mention `lower(email)`, case-insensitive search (`ilike`), and the teardown rule that keeps global categories.
+- [ ] `README.md` (root): starter description, volume note, and test references.
+- [ ] `backend/README.md`: health check, stack, `.env` variables, PDO extension, test database, and bootstrap guard description.
+- [ ] `docker/README.md`: services, version pinning (no `MYSQL_VERSION`), volume, the development role being the superuser, the test database section and its anchor, the `psql` access command, and the stop and delete volume notes. Update links that pointed to the old anchor (`#mysql-test-database`).
+- [ ] `.claude/agents/backend-reviewer.md` and `.codex/agents/backend-reviewer.toml`: MySQL becomes PostgreSQL. Add the PostgreSQL points the reviewer should check (raw SQL portability, case-insensitive email and search, lock behavior, test role isolation).
+- [ ] `TASKS.md`: do not edit. List the historical MySQL mentions in the delivery notes, and leave the decision to the owner.
+- [ ] Check the links and anchors that changed.
+
+**Acceptance criteria**
+- `grep -ri -E 'mysql|mariadb'` over the root documents, READMEs, and agent definitions returns only the allowed exceptions: this plan, historical records in `TASKS.md`, and the ARCHITECTURE decision note that explains the change.
+- Every changed link and anchor resolves.
+- The documented commands match the real commands from steps 1 to 5.
+- The review is a self-check by the author against the acceptance criteria, plus `backend-reviewer` for the changed reviewer definition and `backend/README.md`.
+
+## Step 7: Full revalidation, manual test, and merge
+
+Repositories: all. Fix each failure in the repository that owns it, rerun the affected validations, and ask the affected reviewer to review the fix.
+
+**Checklist**
+- [ ] Update every migration branch with the current `main` and resolve conflicts, if any.
+- [ ] `docker compose down -v`, then `./start.sh` from a clean state. Confirm healthy services and `/api/health`.
+- [ ] `composer test`, `composer lint`, and `composer analyse` in the backend container. Run `composer test` three times.
+- [ ] Frontend checks (`lint`, tests, and build as defined in the frontend README) to confirm nothing changed there.
+- [ ] Manual browser run, with two different users to check isolation: register, log in with a differently cased email, forgot and reset password, accounts, categories, income and expense entries, transfers, recurring entries, installments, credit card entries and bulk payment, search by description, the monthly report, and the pending balance indicator.
+- [ ] Compare the visible values with the behavior before the migration for the reports and balances.
+- [ ] Confirm the CI run on the final backend branch.
+- [ ] Search the whole workspace for leftovers (`mysql`, `mariadb`, `pdo_mysql`, `3306`).
+- [ ] Ask `backend-reviewer` for a final review of the full `backend/` diff against `main`.
+- [ ] Record the commits and the results of each step in the delivery notes.
+- [ ] With the owner's approval of the final result, merge the `backend/`, `docker/`, and root branches together, then verify that `main` of each repository passes its checks.
+
+**Acceptance criteria**
+- All automated checks pass and the manual run finds no regression.
+- Checks that could not run are listed with the reason.
+- The owner approves the final result before any merge.
+- After the merge, the three repositories are on the migrated state at the same time, and the migration branches are no longer needed.
+
+## Risks and mitigations
+
+| Risk | Mitigation |
+| --- | --- |
+| The test role can reach the development database through `PUBLIC` privileges | Step 1 revokes `PUBLIC` access and verifies it with `has_database_privilege`, `datacl`, and a real refused connection. |
+| Test teardown erases the global categories | Step 4 avoids `CASCADE` and `TRUNCATE users`, deletes in foreign-key order, and asserts the global categories after the tests. |
+| CI uses a superuser and tempts an exception in the guard | Step 5 provisions a dedicated role in the job and leaves the guard unchanged. |
+| Case-insensitive email regresses in a flow that was not changed | Step 3 normalizes at every email entry point. Step 4 tests mixed case in each flow. |
+| `numeric` aggregates change the string format of amounts | Step 3 checks every aggregate, and tests derive expected values from the requirements. |
+| Concurrency tests behave differently under PostgreSQL locks | Step 4 runs them repeatedly. Locking code is not changed unless a test proves a defect. |
+| The three repositories end up on different states in `main` | Nothing merges before step 7, and the three branches merge together. |
+| A MySQL-only function remains in a rarely used query | Step 3 greps the app code, and step 7 runs the manual flow over every module. |
+
+## Rollback
+
+Before the merge, rollback means discarding the migration branches. After the merge, revert the merge commits in each repository. Since no data is migrated, going back to MySQL needs only a fresh volume.
+
+## Progress
+
+Migration branch: `chore/postgresql-migration` in `backend/`, `docker/`, and the root repository, created from `origin/main`. Backend draft pull request: rafaeldoria/financial-manager-backend#19.
+
+### Step 1: done
+
+- Commits: `backend` bf944a5, `docker` af604ff, root (this plan update).
+- `docker compose config`: no errors or warnings. Fresh volume `app_local_postgres-data` and `./start.sh`: the three services start and `GET /api/health` returns `{"status":"ok","database":"connected"}` on port 8000 and through the Vite proxy on port 5173.
+- `./start.sh` again, and on a simulated earlier volume (test role and database dropped, `CONNECT` and `TEMP` granted back to `PUBLIC`): succeeds and keeps the development data.
+- `pg_database.datacl`: `app_local` and `postgres` are `{app_local=CTc/app_local}`, `app_local_test` is `{app_local_test=CTc/app_local_test}`, with no `PUBLIC` entry. The test role has `rolsuper`, `rolcreatedb`, `rolcreaterole`, and `rolinherit` false. `has_database_privilege` is false for `app_local` and `postgres`, and real connections to both fail with `permission denied ... CONNECT privilege`.
+- The script rejects an existing superuser test role, the development database or role, `postgres`, and names with uppercase letters.
+- `TestDatabaseTest` passes in the Compose backend container. PHPUnit guard checked by hand: it refuses the development database, the development account, the `postgres` account, missing credentials, and a cached testing configuration.
+- `composer lint` and `composer analyse` pass. The full suite was not run: it is expected to fail until step 4.
+- `grep -ri mysql docker/` finds only `docker/README.md`, which step 6 updates. `docker compose down -v` was not used: the new volume did not exist yet, so `docker compose down` gave the same clean start. The old MySQL volumes (`app_local_mysql-data*`) were left untouched.
+- `backend-reviewer`: `APPROVED`, with one optional suggestion (case-insensitive comparison in the guard), not applied because the provisioning script already rejects uppercase names.
