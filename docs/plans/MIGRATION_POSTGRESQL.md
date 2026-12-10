@@ -1,6 +1,6 @@
 # Migration plan: MySQL to PostgreSQL 17
 
-Status: in progress. Steps 1 to 3 are done. See [Progress](#progress). This plan does not change [TASKS.md](../../TASKS.md).
+Status: in progress. Steps 1 to 4 are done. See [Progress](#progress). This plan does not change [TASKS.md](../../TASKS.md).
 
 ## Purpose and approved decisions
 
@@ -128,18 +128,18 @@ Repositories: `backend/`.
 Repositories: `backend/`.
 
 **Checklist**
-- [ ] `RunsConcurrentRequests`: change the PDO DSN to `pgsql:host=...;port=...;dbname=...`.
-- [ ] **Teardown must keep the global categories** (the rows with `user_id` null, seeded by the migrations). Do not use `TRUNCATE ... CASCADE` and do not truncate `users`: `categories.user_id` references `users`, so `CASCADE` would erase the global categories, and a plain `TRUNCATE users` is refused while that foreign key exists. The test role is not a superuser, so `session_replication_role` is not available either. Use this order instead, with no special privileges:
+- [x] `RunsConcurrentRequests`: change the PDO DSN to `pgsql:host=...;port=...;dbname=...`.
+- [x] **Teardown must keep the global categories** (the rows with `user_id` null, seeded by the migrations). Do not use `TRUNCATE ... CASCADE` and do not truncate `users`: `categories.user_id` references `users`, so `CASCADE` would erase the global categories, and a plain `TRUNCATE users` is refused while that foreign key exists. The test role is not a superuser, so `session_replication_role` is not available either. Use this order instead, with no special privileges:
   1. `DELETE` the user-owned categories (`user_id` not null).
   2. `DELETE FROM` the remaining tables in foreign-key order, children first, skipping `migrations` and `categories`.
   Derive the table list from `Schema::getTableListing()` as today. If a fixed order is simpler and clearer than computing the dependency order, keep a short ordered list in the helper and add a test that fails when a new table is missing from it.
-- [ ] Check whether any test assumes ids restart from 1 after teardown. `DELETE` does not reset sequences, and tests must not depend on specific ids.
-- [ ] `ConcurrentWritesTest`: update the comments. Run it several times to check that locks and the gate PDO behave the same on PostgreSQL. Fix timing or deadlock assumptions only where they fail.
-- [ ] `QueryExceptionHandlingTest`: replace the MySQL error (`HY000`, `2006`) with a PostgreSQL SQLSTATE and message. Confirm what the handler logs as `driver_code` for PostgreSQL and assert that. The test must still prove that no query text or bindings reach the log.
-- [ ] `LoginTest`, `RegisterUserTest`, `AccountsTest`: replace `new QueryException('mysql', ...)` with `'pgsql'`. Rename `test_mysql_enforces_email_uniqueness` and make it cover the case-insensitive rule from step 2.
-- [ ] Add or adjust tests for the behaviors changed in step 3 that are not yet covered: mixed-case email on login, forgot, and reset, and case-insensitive description search.
-- [ ] Keep the two-user isolation tests untouched and passing.
-- [ ] Derive expected values from the requirements, not from the PostgreSQL output.
+- [x] Check whether any test assumes ids restart from 1 after teardown. `DELETE` does not reset sequences, and tests must not depend on specific ids.
+- [x] `ConcurrentWritesTest`: update the comments. Run it several times to check that locks and the gate PDO behave the same on PostgreSQL. Fix timing or deadlock assumptions only where they fail.
+- [x] `QueryExceptionHandlingTest`: replace the MySQL error (`HY000`, `2006`) with a PostgreSQL SQLSTATE and message. Confirm what the handler logs as `driver_code` for PostgreSQL and assert that. The test must still prove that no query text or bindings reach the log.
+- [x] `LoginTest`, `RegisterUserTest`, `AccountsTest`: replace `new QueryException('mysql', ...)` with `'pgsql'`. Rename `test_mysql_enforces_email_uniqueness` and make it cover the case-insensitive rule from step 2.
+- [x] Add or adjust tests for the behaviors changed in step 3 that are not yet covered: mixed-case email on login, forgot, and reset, and case-insensitive description search.
+- [x] Keep the two-user isolation tests untouched and passing.
+- [x] Derive expected values from the requirements, not from the PostgreSQL output.
 
 **Acceptance criteria**
 - `composer test` passes completely in the Compose backend container, with the dedicated test database and the non-superuser test role.
@@ -268,3 +268,14 @@ Migration branch: `chore/postgresql-migration` in `backend/`, `docker/`, and the
 - Tests added now to verify this step (planned for step 4): mixed-case email for login, forgot and reset, and registration storage; search with `cafe`, `CAFE`, `Cafe`, and `CAFÉ` in Cash Flow and in the bulk payment preview. Each fails when its rule is removed.
 - PHPUnit without the concurrency group passes, except the three `QueryException` tests that step 4 adapts. `composer lint` and `composer analyse` pass. `grep` finds no MySQL-only function in `backend/app`.
 - `backend-reviewer`: `APPROVED`. Its warning about locale-dependent `lower()` was fixed by mapping uppercase accents, and the change was re-reviewed. Its uniqueness warning is covered by the `lower(email)` unique index from step 2.
+
+### Step 4: done
+
+- Commit: `backend` 5a1aeba.
+- `RunsConcurrentRequests`: `pgsql:` DSN for the gate. The cleanup deletes committed rows with `DELETE` over a fixed list, `COMMITTED_TABLES`, with children before the tables they reference. In `categories` it deletes only user-owned rows. **Deviation from the checklist order:** user-owned categories cannot be deleted first, because `entries`, `installment_plans`, and `recurring_series` reference them. `categories` is therefore deleted after those tables.
+- New `CommittedRowsCleanupTest`: it fails when a table is missing from `COMMITTED_TABLES`. It also fills every listed table through the API, runs the cleanup, and asserts that only the global categories remain, unchanged. Adding `TRUNCATE users ... CASCADE` to the cleanup makes it fail.
+- `QueryExceptionHandlingTest`: pdo_pgsql always reports driver code `7` (`PGRES_FATAL_ERROR`) with the SQLSTATE first, as checked in the container. The test uses `['08006', 7, ...]`, asserts `['sqlstate' => '08006', 'driver_code' => 7]`, and still proves that the bound email never reaches the log.
+- `LoginTest`, `RegisterUserTest`, and `AccountsTest` match PostgreSQL SQL and use `QueryException('pgsql', ...)`. `test_mysql_enforces_email_uniqueness` became `test_the_database_enforces_case_insensitive_email_uniqueness`, which inserts `First@Example.TEST` through the model after `first@example.test`.
+- No test depends on ids restarting. The literal ids only exercise 401, 403, and invalid-link paths. `ConcurrentWritesTest` needed no timing or lock changes.
+- `composer test`: OK (205 tests, 3190 assertions) in three consecutive runs, including the concurrency tests. `composer lint` and `composer analyse` pass. `grep -ri mysql backend/tests` finds nothing.
+- `backend-reviewer`: `APPROVED`. Its warning: the list order is checked only by the cleanup failing on a foreign-key error, which is acceptable.
