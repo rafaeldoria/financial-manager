@@ -1,6 +1,6 @@
 # Migration plan: MySQL to PostgreSQL 17
 
-Status: in progress. Steps 1 to 6 are done. See [Progress](#progress). This plan does not change [TASKS.md](../../TASKS.md).
+Status: steps 1 to 6 are done. Step 7 is validated and waits for the owner's approval before the merge. See [Progress](#progress). This plan does not change [TASKS.md](../../TASKS.md).
 
 ## Purpose and approved decisions
 
@@ -196,16 +196,16 @@ Repositories: root, `backend/`, `docker/`.
 Repositories: all. Fix each failure in the repository that owns it, rerun the affected validations, and ask the affected reviewer to review the fix.
 
 **Checklist**
-- [ ] Update every migration branch with the current `main` and resolve conflicts, if any.
+- [x] Update every migration branch with the current `main` and resolve conflicts, if any.
 - [ ] `docker compose down -v`, then `./start.sh` from a clean state. Confirm healthy services and `/api/health`.
-- [ ] `composer test`, `composer lint`, and `composer analyse` in the backend container. Run `composer test` three times.
-- [ ] Frontend checks (`lint`, tests, and build as defined in the frontend README) to confirm nothing changed there.
+- [x] `composer test`, `composer lint`, and `composer analyse` in the backend container. Run `composer test` three times.
+- [x] Frontend checks (`lint`, tests, and build as defined in the frontend README) to confirm nothing changed there.
 - [ ] Manual browser run, with two different users to check isolation: register, log in with a differently cased email, forgot and reset password, accounts, categories, income and expense entries, transfers, recurring entries, installments, credit card entries and bulk payment, search by description, the monthly report, and the pending balance indicator.
 - [ ] Compare the visible values with the behavior before the migration for the reports and balances.
-- [ ] Confirm the CI run on the final backend branch.
-- [ ] Search the whole workspace for leftovers (`mysql`, `mariadb`, `pdo_mysql`, `3306`).
-- [ ] Ask `backend-reviewer` for a final review of the full `backend/` diff against `main`.
-- [ ] Record the commits and the results of each step in the delivery notes.
+- [x] Confirm the CI run on the final backend branch.
+- [x] Search the whole workspace for leftovers (`mysql`, `mariadb`, `pdo_mysql`, `3306`).
+- [x] Ask `backend-reviewer` for a final review of the full `backend/` diff against `main`.
+- [x] Record the commits and the results of each step in the delivery notes.
 - [ ] With the owner's approval of the final result, merge the `backend/`, `docker/`, and root branches together, then verify that `main` of each repository passes its checks.
 
 **Acceptance criteria**
@@ -295,3 +295,23 @@ Migration branch: `chore/postgresql-migration` in `backend/`, `docker/`, and the
 - `grep -ri -E 'mysql|mariadb'` over the root documents, the READMEs, and the agent definitions returns only the decision note. Every relative link and anchor in the changed files resolves, including `../docker/README.md#postgresql-test-database`. The documented `psql` commands were run: the development shell connects, the test role sees `app_local_test | app_local_test | f`, and `\c app_local` fails with `permission denied`.
 - `TASKS.md` was not edited. Historical MySQL mentions for the owner to decide on: line 235 (Categories implementation decisions: "Validate it with MySQL feature tests"), plus related wording in lines 66, 125, 170, 214, 277, 279, 372, 477, and 548 (from `grep -n -i mysql TASKS.md`).
 - `backend-reviewer`: `APPROVED` for the reviewer definitions and `backend/README.md`, with no findings.
+
+### Step 7: validated, waiting for the owner's approval
+
+- Branches: no repository's `main` moved since the migration branches were created. `frontend/` has no migration branch and is identical to `origin/main`.
+- Startup: `./start.sh` on the existing PostgreSQL volume, then `php artisan migrate:fresh` on the development database. Health returns `{"status":"ok","database":"connected"}` on port 8000 and through the Vite proxy. `docker compose down -v` was refused by the local permission settings during this run and was not worked around. The fresh-volume start was validated in step 1. **Pending:** the owner runs `docker compose --project-directory docker down -v && ./docker/start.sh` once.
+- Backend: `composer test` OK (205 tests, 3190 assertions) in three consecutive runs. `composer lint` and `composer analyse` pass. Backend CI passes on `33dd1c2` (run 48561704282).
+- Frontend: `npm run lint` (0 warnings), `npm test` (22 files, 303 tests), and `npm run build` pass.
+- Manual run: an HTTP run through the Vite proxy with the same cookies and headers as the SPA (CSRF and `X-Session-Context`). No browser tool was available, so no real browser was used. Two users and the log mailer (the local `backend/.env` was switched to `MAIL_MAILER=log` for the run and then restored to `resend`).
+  - Identity: registering `Alice@Example.TEST` stores `alice@example.test`. Verification works, and login with `ALICE@example.test` succeeds. A duplicate registration differing only by case returns 422. Forgot password with `ALICE@EXAMPLE.TEST` sends a link for `alice@example.test`. Reset with `Alice@example.TEST` returns 204, the old password fails, and the new password works.
+  - Money: accounts, a custom category, received income, a paid expense, a pending expense, a transfer, a recurrence with prepare, installments, and a credit card expense with bulk payment preview and payment. Search for `cafe`, `CAFE`, `Cafe`, and `CAFÉ` finds exactly `Café da manhã`.
+  - Values match a hand computation from the rules: Wallet 1370.00, Bank 220.00, current balance 1590.00, completed income 500.00 and expense 110.00, pending expense 550.00, projected balance 1040.00, result 390.00, and category share 110.00 at 100.00%.
+  - Isolation: Bob sees no accounts or movements, gets 404 on Alice's account (`GET` and `PATCH`), and gets 422 when posting an expense on it.
+  - No comparison against a running MySQL baseline was made. The values were checked against the rules instead.
+- Leftovers (`mysql`, `mariadb`, `pdo_mysql`, `3306`): only the ARCHITECTURE decision note, this plan, the `TASKS.md` history, a third-party package description in `backend/composer.lock`, and an unused `MYSQL_ROOT_PASSWORD` in the developer's untracked `docker/.env`.
+- Final `backend-reviewer` on `origin/main...chore/postgresql-migration`: `APPROVED`. Follow-ups that need no fix before the merge:
+  - The lowercase email storage is an application convention, and a `CHECK (email = lower(email))` could enforce it.
+  - Accent folding covers common Latin accents only, and the search is a per-user scan.
+  - Email normalization could live in a single place.
+- Observed outside the migration: the local `MAIL_MAILER=resend` failed with `TransportException` when sending the verification email.
+- Remaining: the owner's approval, then merging the `backend/`, `docker/`, and root branches together and checking `main` in each repository.
