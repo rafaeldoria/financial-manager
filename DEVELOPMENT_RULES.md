@@ -50,7 +50,8 @@ Simple CRUD can use Eloquent directly within the owning module while enforcing a
 
 ## 5. Persistence and financial correctness
 
-- Use MySQL and Eloquent by default. Use migrations for schema changes; enforce integrity with appropriate database constraints and indexes. Avoid raw SQL unless there is a clear benefit.
+- Use PostgreSQL and Eloquent by default. Use migrations for schema changes; enforce integrity with appropriate database constraints and indexes, and index foreign key columns that queries use, since PostgreSQL does not create those indexes. Avoid raw SQL unless there is a clear benefit; when needed, write it for PostgreSQL only.
+- Emails are unique regardless of case through a unique index on `lower(email)`. Store and look up emails in lowercase at every entry point. Description search ignores case and accents through `Entry::descriptionContains`, which escapes `%` and `_`.
 - Use exact monetary representations (e.g. integer cents or fixed-precision decimals), never binary floating-point arithmetic for authoritative monetary calculations. Follow the approved BRL-only, two-decimal V1 rules.
 - Keep financial calculations in the Laravel core. Do not duplicate authoritative rules in React or in the AI layer.
 - Reuse queries, filters, and business rules when current features share their purpose and constraints. Preserve distinct rules such as the dates used for history and projections. Extract shared code when a current use case warrants it.
@@ -105,9 +106,9 @@ Simple CRUD can use Eloquent directly within the owning module while enforcing a
 
 ### Tests
 
-- Use PHPUnit and native Laravel testing features. Use database-free unit tests for isolated rules and Laravel feature tests for API behavior. Every test that depends on persistence uses a dedicated MySQL test database isolated from development. See the [backend test setup](backend/README.md#tests). V1 has no minimum coverage percentage.
+- Use PHPUnit and native Laravel testing features. Use database-free unit tests for isolated rules and Laravel feature tests for API behavior. Every test that depends on persistence uses a dedicated PostgreSQL test database and a non-superuser role isolated from development. Tests that commit rows clean up with `DELETE` in foreign-key order and keep the global categories seeded by the migrations; do not truncate with `CASCADE`. See the [backend test setup](backend/README.md#tests). V1 has no minimum coverage percentage.
 - Prioritize financial rules, balances, transfers, atomicity, integrity, and concurrency in critical writes. Cover invalid inputs and failure paths, and test dates, precision, schedules, and historical corrections when affected.
-- Derive expected values from the approved requirements and acceptance criteria, never from the current output, and check that a critical test fails when its rule is broken. Test lock-dependent writes with real concurrent MySQL connections in separate processes, not with sequential calls.
+- Derive expected values from the approved requirements and acceptance criteria, never from the current output, and check that a critical test fails when its rule is broken. Test lock-dependent writes with real concurrent PostgreSQL connections in separate processes, not with sequential calls.
 - Share fixtures and sign-in helpers through `tests/Concerns` instead of copying them between test classes.
 - Test authentication and authorization. For features subject to FR-006, use at least two users and verify isolation on the relevant API reads and writes, including requests that supply another user's IDs.
 - Frontend: use Vitest and React Testing Library (`npm test`), which run in the frontend CI job along with lint and build. Playwright stays local and outside CI. Replace `fetch` with the shared fake API and assert the requests sent and each documented answer; do not mock the modules under test.
