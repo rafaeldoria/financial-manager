@@ -1,6 +1,6 @@
 # Migration plan: MySQL to PostgreSQL 17
 
-Status: in progress. Steps 1 and 2 are done. See [Progress](#progress). This plan does not change [TASKS.md](../../TASKS.md).
+Status: in progress. Steps 1 to 3 are done. See [Progress](#progress). This plan does not change [TASKS.md](../../TASKS.md).
 
 ## Purpose and approved decisions
 
@@ -107,14 +107,14 @@ Repositories: `backend/`.
 Repositories: `backend/`.
 
 **Checklist**
-- [ ] `EntryMovements.php:109`: replace `DATE_FORMAT(actual_date, '%Y-%m')` with `to_char(actual_date, 'YYYY-MM')`. Keep the returned format.
-- [ ] `EntryFacts.php:21` and `:36`: replace `MAX(actual_date IS NULL)` and `MAX(next_date IS NOT NULL)` with `bool_or(...)`. Check how the result is read, since the type changes from integer to boolean.
-- [ ] Description search in `Entries.php:83` and `EntryMovements.php:35`: use `ilike` so the search stays case-insensitive. Keep the escaping with `addcslashes`.
-- [ ] Email lookups: login (the Laravel user provider), registration, forgot password, and reset password must match case-insensitively. Normalize the email to lowercase at the boundary of each flow (request preparation or the existing action) so stored values are lowercase and queries stay simple. The rate limiter in `IdentityServiceProvider` already lowercases. Keep the response for mixed-case input the same as today.
-- [ ] Review every aggregate (`SUM`, `CASE`, `COALESCE`) in `EntryMovements`, `EntryFacts`, `AccountMovements`, and `AccountReports`. Confirm that results keep the exact two-decimal string format that the API returns today (PostgreSQL returns `numeric` as a string with its own scale).
-- [ ] Review `GROUP BY` and `ORDER BY` in the same files for PostgreSQL strictness. Fix only the queries that fail.
-- [ ] Ordering by text (`categories.name`) depends on the database collation. Check whether any requirement or test depends on the order of names with accents or mixed case. If so, choose the simplest fix and document it. If not, leave the default.
-- [ ] `lockForUpdate` usage stays as is. Do not change locking, ordering of locks, or transactions in this step.
+- [x] `EntryMovements.php:109`: replace `DATE_FORMAT(actual_date, '%Y-%m')` with `to_char(actual_date, 'YYYY-MM')`. Keep the returned format.
+- [x] `EntryFacts.php:21` and `:36`: replace `MAX(actual_date IS NULL)` and `MAX(next_date IS NOT NULL)` with `bool_or(...)`. Check how the result is read, since the type changes from integer to boolean.
+- [x] Description search in `Entries.php:83` and `EntryMovements.php:35`: use `ilike` so the search stays case-insensitive. Keep the escaping with `addcslashes`.
+- [x] Email lookups: login (the Laravel user provider), registration, forgot password, and reset password must match case-insensitively. Normalize the email to lowercase at the boundary of each flow (request preparation or the existing action) so stored values are lowercase and queries stay simple. The rate limiter in `IdentityServiceProvider` already lowercases. Keep the response for mixed-case input the same as today.
+- [x] Review every aggregate (`SUM`, `CASE`, `COALESCE`) in `EntryMovements`, `EntryFacts`, `AccountMovements`, and `AccountReports`. Confirm that results keep the exact two-decimal string format that the API returns today (PostgreSQL returns `numeric` as a string with its own scale).
+- [x] Review `GROUP BY` and `ORDER BY` in the same files for PostgreSQL strictness. Fix only the queries that fail.
+- [x] Ordering by text (`categories.name`) depends on the database collation. Check whether any requirement or test depends on the order of names with accents or mixed case. If so, choose the simplest fix and document it. If not, leave the default.
+- [x] `lockForUpdate` usage stays as is. Do not change locking, ordering of locks, or transactions in this step.
 
 **Acceptance criteria**
 - Each changed query is executed against PostgreSQL by a feature test or a manual request, and returns the same values and format as before.
@@ -257,3 +257,14 @@ Migration branch: `chore/postgresql-migration` in `backend/`, `docker/`, and the
 - `\d` checked for every table: enums create `CHECK` constraints (`categories.type`, `entries.type`, `recurring_series.type` and `frequency`), amounts are `numeric(15,2)`, `installment_items.entry_id` and `recurring_occurrences.entry_id` are `ON DELETE SET NULL`, and the unique constraints are present.
 - `php artisan migrate:fresh` runs all 10 migrations and seeds the 11 global categories. `composer lint` passes.
 - `backend-reviewer`: `APPROVED`, after one follow-up review for the lookup index that its first suggestion led to.
+
+### Step 3: done
+
+- Commit: `backend` bff58c8.
+- `completedByMonth` uses `to_char(actual_date, 'YYYY-MM')`. `EntryFacts` uses `bool_or(...)`, read with `(bool)`.
+- **Description search, deviation from the checklist text:** `ilike` alone is not enough. The approved requirement (REQUIREMENTS.md, Dashboard and history, and CASHFLOW-005) is a case- and accent-insensitive partial match, and the existing `CashFlowTest` expects `cafe` to find `Café` (MySQL's `ai_ci` collation did that). The new `Entry::descriptionContains` scope compares `lower(translate(description, accents, plain))` with the same expression on the escaped pattern. No extension is needed, and the result does not depend on the database locale, because both cases of the accents are mapped. It covers common Latin accents (á à â ã ä å é è ê ë í ì î ï ó ò ô õ ö ú ù û ü ç ñ ý). Known limit: a leading-wildcard search cannot use an index. It was already like that with `LIKE`, and the query stays scoped by owner and period.
+- Emails are lowercased after validation in login, forgot password, and reset password, and stored in lowercase by `RegisterUser`. The registration insert runs in `DB::transaction`: on PostgreSQL a unique violation aborts the enclosing transaction (`25P02`), and the savepoint keeps the existing 422 answer for a duplicate.
+- Aggregates: every `SUM`, `CASE`, and `COALESCE` result reaches the API through `BigDecimal::toScale(2)` or through `Account::balanceWith`, which adds the two-decimal opening balance. An empty `CASE` sum returning `0` instead of `0.00` therefore does not change the format. No `GROUP BY` or `ORDER BY` needed changes. Category names are only a tie-breaker after the amount, and no requirement or test depends on their collation, so the default stays.
+- Tests added now to verify this step (planned for step 4): mixed-case email for login, forgot and reset, and registration storage; search with `cafe`, `CAFE`, `Cafe`, and `CAFÉ` in Cash Flow and in the bulk payment preview. Each fails when its rule is removed.
+- PHPUnit without the concurrency group passes, except the three `QueryException` tests that step 4 adapts. `composer lint` and `composer analyse` pass. `grep` finds no MySQL-only function in `backend/app`.
+- `backend-reviewer`: `APPROVED`. Its warning about locale-dependent `lower()` was fixed by mapping uppercase accents, and the change was re-reviewed. Its uniqueness warning is covered by the `lower(email)` unique index from step 2.
