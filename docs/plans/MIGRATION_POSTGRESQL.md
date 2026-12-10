@@ -1,6 +1,6 @@
 # Migration plan: MySQL to PostgreSQL 17
 
-Status: in progress. Steps 1 to 4 are done. See [Progress](#progress). This plan does not change [TASKS.md](../../TASKS.md).
+Status: in progress. Steps 1 to 5 are done. See [Progress](#progress). This plan does not change [TASKS.md](../../TASKS.md).
 
 ## Purpose and approved decisions
 
@@ -154,14 +154,14 @@ Repositories: `backend/`.
 Repositories: `backend/`.
 
 **Checklist**
-- [ ] `ci.yml`: replace the `mysql` service with `postgres:17-alpine`. Set `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` to disposable **development-side** credentials (for example `financial_manager`). This user is the service superuser and is never the test user. Use disposable values, valid only inside the job.
-- [ ] Healthcheck: `pg_isready` with the same interval, timeout, and retries.
-- [ ] Map port `5432/tcp` and read it with `job.services.postgres.ports['5432']`.
-- [ ] Add a step before PHPUnit that creates the dedicated test role and database with `psql` as the service superuser. The Ubuntu runner already includes `psql`. Keep it to a few lines: a `NOSUPERUSER NOCREATEDB NOCREATEROLE` role with a password, a database owned by that role, and `REVOKE ALL ON DATABASE ... FROM PUBLIC` on the development and test databases, the same as step 1. The script from `docker/` is not available in the `backend/` repository, so this duplication is intentional and small. Add a comment in the workflow and in the Docker script pointing to each other.
-- [ ] `DB_DATABASE` and `DB_USERNAME` stay the development names, and `DB_TEST_*` use the dedicated role, so the PHPUnit guard passes **without any change or exception**. Do not edit the guard for CI.
-- [ ] Add a check step, or an assertion in `TestDatabaseTest` (already added in step 1), that fails the job if the test role is a superuser.
-- [ ] `setup-php`: replace `pdo_mysql` with `pdo_pgsql`.
-- [ ] Keep action pins and `permissions` as they are. The frontend CI does not change.
+- [x] `ci.yml`: replace the `mysql` service with `postgres:17-alpine`. Set `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` to disposable **development-side** credentials (for example `financial_manager`). This user is the service superuser and is never the test user. Use disposable values, valid only inside the job.
+- [x] Healthcheck: `pg_isready` with the same interval, timeout, and retries.
+- [x] Map port `5432/tcp` and read it with `job.services.postgres.ports['5432']`.
+- [x] Add a step before PHPUnit that creates the dedicated test role and database with `psql` as the service superuser. The Ubuntu runner already includes `psql`. Keep it to a few lines: a `NOSUPERUSER NOCREATEDB NOCREATEROLE` role with a password, a database owned by that role, and `REVOKE ALL ON DATABASE ... FROM PUBLIC` on the development and test databases, the same as step 1. The script from `docker/` is not available in the `backend/` repository, so this duplication is intentional and small. Add a comment in the workflow and in the Docker script pointing to each other.
+- [x] `DB_DATABASE` and `DB_USERNAME` stay the development names, and `DB_TEST_*` use the dedicated role, so the PHPUnit guard passes **without any change or exception**. Do not edit the guard for CI.
+- [x] Add a check step, or an assertion in `TestDatabaseTest` (already added in step 1), that fails the job if the test role is a superuser.
+- [x] `setup-php`: replace `pdo_mysql` with `pdo_pgsql`.
+- [x] Keep action pins and `permissions` as they are. The frontend CI does not change.
 
 **Acceptance criteria**
 - The Backend CI workflow passes on the draft pull request, with PHPUnit, Pint, and Larastan green.
@@ -279,3 +279,11 @@ Migration branch: `chore/postgresql-migration` in `backend/`, `docker/`, and the
 - No test depends on ids restarting. The literal ids only exercise 401, 403, and invalid-link paths. `ConcurrentWritesTest` needed no timing or lock changes.
 - `composer test`: OK (205 tests, 3190 assertions) in three consecutive runs, including the concurrency tests. `composer lint` and `composer analyse` pass. `grep -ri mysql backend/tests` finds nothing.
 - `backend-reviewer`: `APPROVED`. Its warning: the list order is checked only by the cleanup failing on a foreign-key error, which is acceptable.
+
+### Step 5: done
+
+- Commits: `backend` 8ea1b8c, `docker` e490967 (comment in `provision-test-db.sh` pointing to the workflow).
+- `ci.yml`: the `postgres:17-alpine` service runs with a disposable development-side superuser (`financial_manager`), `pg_isready` with the same interval, timeout, and retries, and port `5432` from `job.services.postgres.ports['5432']`. The `pdo_pgsql` extension replaces `pdo_mysql`. A `Provision the test database` step creates the `NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT` test role and its database, revokes `PUBLIC` access on the development, `postgres`, and test databases, and fails the job if the test role can connect to the development database.
+- `tests/bootstrap.php` is identical to the step 1 version. `TestDatabaseTest` asserts that `rolsuper` is false.
+- The provisioning block was first run against a disposable local `postgres:17-alpine` container. On GitHub, Backend CI run 48559437456 on the draft pull request passed: provisioning, PHPUnit (205 tests, 3190 assertions), Pint, and Larastan. Its log shows the test role refused on `financial_manager`. The workflow has no MySQL reference.
+- `backend-reviewer`: `APPROVED`. Optional suggestion not applied: match "permission denied" in the negative connection check. The CI log shows that exact refusal.
