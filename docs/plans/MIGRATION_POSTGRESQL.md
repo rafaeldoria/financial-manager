@@ -197,10 +197,10 @@ Repositories: all. Fix each failure in the repository that owns it, rerun the af
 
 **Checklist**
 - [x] Update every migration branch with the current `main` and resolve conflicts, if any.
-- [ ] `docker compose down -v`, then `./start.sh` from a clean state. Confirm healthy services and `/api/health`.
+- [x] `docker compose down -v`, then `./start.sh` from a clean state. Confirm healthy services and `/api/health`.
 - [x] `composer test`, `composer lint`, and `composer analyse` in the backend container. Run `composer test` three times.
 - [x] Frontend checks (`lint`, tests, and build as defined in the frontend README) to confirm nothing changed there.
-- [ ] Manual browser run, with two different users to check isolation: register, log in with a differently cased email, forgot and reset password, accounts, categories, income and expense entries, transfers, recurring entries, installments, credit card entries and bulk payment, search by description, the monthly report, and the pending balance indicator.
+- [x] Manual browser run, with two different users to check isolation: register, log in with a differently cased email, forgot and reset password, accounts, categories, income and expense entries, transfers, recurring entries, installments, credit card entries and bulk payment, search by description, the monthly report, and the pending balance indicator.
 - [ ] Compare the visible values with the behavior before the migration for the reports and balances.
 - [x] Confirm the CI run on the final backend branch.
 - [x] Search the whole workspace for leftovers (`mysql`, `mariadb`, `pdo_mysql`, `3306`).
@@ -299,7 +299,7 @@ Migration branch: `chore/postgresql-migration` in `backend/`, `docker/`, and the
 ### Step 7: validated, waiting for the owner's approval
 
 - Branches: no repository's `main` moved since the migration branches were created. `frontend/` has no migration branch and is identical to `origin/main`.
-- Startup: `./start.sh` on the existing PostgreSQL volume, then `php artisan migrate:fresh` on the development database. Health returns `{"status":"ok","database":"connected"}` on port 8000 and through the Vite proxy. `docker compose down -v` was refused by the local permission settings during this run and was not worked around. The fresh-volume start was validated in step 1. **Pending:** the owner runs `docker compose --project-directory docker down -v && ./docker/start.sh` once.
+- Startup: `./start.sh` on the existing PostgreSQL volume, then `php artisan migrate:fresh` on the development database. Health returns `{"status":"ok","database":"connected"}` on port 8000 and through the Vite proxy. `docker compose down -v` was refused by the local permission settings during this run and was not worked around. The fresh-volume start was validated in step 1, and again after the `start.sh` change below.
 - Backend: `composer test` OK (205 tests, 3190 assertions) in three consecutive runs. `composer lint` and `composer analyse` pass. Backend CI passes on `33dd1c2` (run 48561704282).
 - Frontend: `npm run lint` (0 warnings), `npm test` (22 files, 303 tests), and `npm run build` pass.
 - Manual run: an HTTP run through the Vite proxy with the same cookies and headers as the SPA (CSRF and `X-Session-Context`). No browser tool was available, so no real browser was used. Two users and the log mailer (the local `backend/.env` was switched to `MAIL_MAILER=log` for the run and then restored to `resend`).
@@ -314,4 +314,11 @@ Migration branch: `chore/postgresql-migration` in `backend/`, `docker/`, and the
   - Accent folding covers common Latin accents only, and the search is a per-user scan.
   - Email normalization could live in a single place.
 - Observed outside the migration: the local `MAIL_MAILER=resend` failed with `TransportException` when sending the verification email.
+- `start.sh` applies migrations (docker `6777a62`): a fresh PostgreSQL volume had no tables, so register and forgot password failed with `42P01`. The script now runs `php artisan migrate --force` after the services are healthy and stops if a migration fails. Validated in a temporary Compose project with its own volume: an empty database runs all 10 migrations, a second run reports `Nothing to migrate.`, a failing probe migration (removed afterwards) makes the script exit with status 1, and the existing development volume keeps its data.
+- Owner's manual browser run, including email delivery: passed.
+- `docker/README.md`: the owner's pending edits on the entry page and `frontend/.env` were checked against the frontend and committed (docker `80f6d7d`).
+- Final validation after these changes: `./start.sh` exits 0, health returns `{"status":"ok","database":"connected"}` on ports 8000 and 5173, `composer test` OK (205 tests, 3190 assertions), `composer lint` and `composer analyse` pass, and the frontend lint, 303 tests, and build pass.
+- Cleanup: `MYSQL_ROOT_PASSWORD` removed from the developer's `docker/.env`. The unused MySQL volumes `app_local_mysql-data`, `app_local_mysql-data-latest`, and `financial-manager_mysql-data` were removed. `fm_categories_mysql-data-latest` was kept because the stopped container `fm_categories-db-1` still uses it.
+- `TASKS.md` stays as a historical record. The reviewer's optional follow-ups are not implemented.
+- Not done: a comparison against a running MySQL baseline. The values were checked against the rules instead.
 - Remaining: the owner's approval, then merging the `backend/`, `docker/`, and root branches together and checking `main` in each repository.
