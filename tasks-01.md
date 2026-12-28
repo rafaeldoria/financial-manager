@@ -1,6 +1,6 @@
 # Improvement Backlog 01
 
-Planned on 2026-12-28. OPS-001 (verification, no code), SCOPE-001 (documentation), and SESSION-001 are done; the other tasks are not implemented.
+Planned on 2026-12-28. Each task records its status in [section 5](#5-tasks).
 
 **The application is in production with real data.** Every task must keep existing data, stay backward compatible, and avoid regressions.
 
