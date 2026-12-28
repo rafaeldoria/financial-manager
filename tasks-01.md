@@ -1,6 +1,6 @@
 # Improvement Backlog 01
 
-Planned on 2026-12-28. Only OPS-001 (verification, no code) and SCOPE-001 (documentation) are done; no product change is implemented.
+Planned on 2026-12-28. OPS-001 (verification, no code), SCOPE-001 (documentation), and SESSION-001 are done; the other tasks are not implemented.
 
 **The application is in production with real data.** Every task must keep existing data, stay backward compatible, and avoid regressions.
 
@@ -222,7 +222,7 @@ SCOPE-001 and each status update also touch the root repository.
 
 ### SESSION-001 — Cold start readiness
 
-- **Status** To Do
+- **Status** Done (2026-12-28)
 - **Scope** In `backend/Dockerfile`, start Nginx only after PHP-FPM accepts connections, with a bounded wait that exits on failure. Keep graceful shutdown. Optionally add an HTTP check on `/fpm-ping` to `fly.toml`. Apply D2.
 - **Acceptance Criteria**
   - A request sent at any moment after container start is refused at connection level or answered by the application, never with 502.
@@ -231,6 +231,11 @@ SCOPE-001 and each status update also touch the root repository.
 - **Test Scenarios** CI does not build the image before the deploy job, so build it locally. Request `/api/user` in a tight loop while the container starts, several times. Stop the container and check the exit code. Run the existing suite.
 - **Post-deploy** Let the machine auto-stop, open `/login`, repeat at least 5 times. No `connect() failed` in `fly logs`.
 - **Rollback** Previous image. No data involved.
+- **Delivery record** 2026-12-28. Backend [PR #22](https://github.com/rafaeldoria/financial-manager-backend/pull/22), squash merged as `2ace588`.
+  - Change: `start-server` starts Nginx only after PHP-FPM accepts connections, with a bounded wait; a stop signal during startup exits cleanly. The optional `/fpm-ping` check was not added.
+  - Validation: the new `tests/Container/cold-start.sh` failed with 502 on the previous image and passes on the new one. `composer test` (209 tests), `composer lint`, `composer analyse`, and CI passed. `backend-reviewer`: `APPROVED`, no `BLOCKING` or `WARNING` findings.
+  - Deploy: Fly.io release v9, image `deployment-01MAZ0S0SZFH83KWRY1530K432`. The release command reported `Nothing to migrate.` Rollback image: v8, `deployment-01M9V4Y6DK3R04KVG77K7MXZJQ`.
+  - Post-deploy (19:10–19:37 UTC): 5 cold starts after auto-stop, each opening `/login` signed out in headless Chrome. The sign-in form appeared every time (4.7–6.0 s), `/api/user` answered 401, no response was 5xx, and `fly logs` showed no `connect() failed`.
 
 ### SESSION-002 — Persistent sessions and longer lifetime
 
