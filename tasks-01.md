@@ -1,6 +1,6 @@
 # Improvement Backlog 01
 
-Planned on 2026-12-28. Only OPS-001 (verification, no code) is done; nothing else is implemented.
+Planned on 2026-12-28. Only OPS-001 (verification, no code) and SCOPE-001 (documentation) are done; no product change is implemented.
 
 **The application is in production with real data.** Every task must keep existing data, stay backward compatible, and avoid regressions.
 
@@ -215,9 +215,10 @@ SCOPE-001 and each status update also touch the root repository.
 
 ### SCOPE-001 — Record approved scope
 
-- **Status** To Do
+- **Status** Done (2026-12-28)
 - **Scope** Update `REQUIREMENTS.md` (FR-004 profile fields, account card settings, payment method, due date rule, list filters and page sizes, category ordering) and `ARCHITECTURE.md` (production topology, database sessions). No code.
 - **Acceptance Criteria** Each decision D1–D15 appears in the owning document, and no statement contradicts this backlog. The database is recorded as Neon PostgreSQL.
+- **Delivery record** 2026-12-28. [REQUIREMENTS.md](REQUIREMENTS.md#approved-extensions) and [ARCHITECTURE.md](ARCHITECTURE.md#sessions-and-production-operation) record the scope. Checked: each of D1–D15 is referenced in one of them, relative links and anchors resolve, and `git diff --check` passes. No code changed, so the backend and frontend gates and reviewers do not apply.
 
 ### SESSION-001 — Cold start readiness
 
