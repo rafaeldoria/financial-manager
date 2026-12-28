@@ -313,7 +313,7 @@ SCOPE-001 and each status update also touch the root repository.
 
 ### PROFILE-001 — Optional profile data
 
-- **Status** To Do
+- **Status** Done (2026-12-28)
 - **Scope** Nullable columns on `users`: `full_name`, `sex`, `birth_date`, `city`, `state`. New `GET` and `PATCH /api/profile` under the verified-session middleware. New `/account` page showing the email and the form (D10, D15).
 - **Acceptance Criteria**
   - All fields are optional. Each can be saved, changed, and cleared. An omitted field is unchanged.
@@ -324,6 +324,14 @@ SCOPE-001 and each status update also touch the root repository.
 - **Test Scenarios** Two users; guest 401, unverified 403, missing CSRF or session context rejected; partial update; clearing; invalid sex and date; mass-assignment attempt.
 - **Post-deploy** Checksums of `users` unchanged; save and clear the test user's profile.
 - **Rollback** Previous images. Columns stay.
+- **Delivery record** 2026-12-28. Backend [PR #24](https://github.com/rafaeldoria/financial-manager-backend/pull/24), squash merged as `9b08297`. Frontend [PR #25](https://github.com/rafaeldoria/financial-manager-frontend/pull/25), squash merged as `b5cc733`, after the backend.
+  - Change: five nullable columns on `users`, `GET` and `PATCH /api/profile`, and the `/account` page. A signed-in user who opens `/login` is sent to `/account`.
+  - Validation: backend `composer test` (265 tests), `composer lint`, `composer analyse`, and CI passed; frontend lint, 431 tests, build, and CI passed; the keyboard check passed at 320, 375, and 1280 px in both themes against a local backend. `backend-reviewer` and `frontend-reviewer`: `APPROVED`, no `BLOCKING` findings.
+  - Rehearsal (2.3, step 2): data checksums identical before and after the migration on local data created through the previous API, and the previous release kept working on the new schema.
+  - Deploy: the owner reported that the production migration ran successfully. The Fly.io release was not recorded.
+  - Recovery: no independent backup (D16). No production data checksum comparison or restore test is recorded.
+  - Manual validation: the owner validated the application in production and reported that everything works. Saving and clearing the test user's profile is not recorded separately.
+  - Existing behavior, not changed: after signing in, the application ends on the Account page instead of the dashboard.
 
 ### CARD-001 — Account credit card settings and due date rule
 
