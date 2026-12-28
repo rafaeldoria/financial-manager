@@ -335,7 +335,7 @@ SCOPE-001 and each status update also touch the root repository.
 
 ### CARD-001 — Account credit card settings and due date rule
 
-- **Status** To Do
+- **Status** In Progress
 - **Scope** `accounts`: `has_credit_card boolean not null default false`, `card_due_day` and `card_best_purchase_day` nullable, 1–31, with a database check that both days exist when `has_credit_card` is true (D4). Existing rows are `false`, so the check accepts them without any data change. Expose them in account responses, accept them on create and update, and add the form controls. The rule lives in `Accounts`, with a read-only `GET /api/accounts/{id}/card-due-date?purchase_date=YYYY-MM-DD`. Pix and Debit Card are available on every account and need no column.
 - **Due date rule** (D5). A day past the end of a month means its last day.
   1. Cycle month: the purchase month if the purchase date is before that month's best purchase day, otherwise the next month.
@@ -366,6 +366,12 @@ SCOPE-001 and each status update also touch the root repository.
 - **Test Scenarios** Unit test with the table above, plus an exhaustive check of all day pairs over a leap and a common year. Two users; validation bounds; enabling with none, one, and both days; removing a day while the card is on; disabling and enabling again; old request bodies on accounts with and without a card.
 - **Post-deploy** Checksums of `accounts` (existing columns) unchanged; configure the test user's account.
 - **Rollback** Previous images. Columns stay.
+- **Delivery record** 2026-12-28, waiting for the owner's merge and production validation. Backend [PR #25](https://github.com/rafaeldoria/financial-manager-backend/pull/25), then frontend [PR #26](https://github.com/rafaeldoria/financial-manager-frontend/pull/26). Neither is merged.
+  - Change: card settings on accounts, the due date rule in `Accounts` with its read-only endpoint, and the form controls.
+  - Validation: backend `composer test` (308 tests), `composer lint`, `composer analyse`, and CI passed; frontend lint, 440 tests, build, and CI passed. `backend-reviewer` and `frontend-reviewer`: `APPROVED`, no `BLOCKING` findings. Keyboard check at 375 and 1280 px in both themes against a local backend.
+  - Rehearsal (2.3, step 2): data checksums identical before and after the migration on local legacy-shaped rows. The `main` backend tests pass on the new schema.
+  - Pending before the backend merge: the Neon restore test (2.3, step 4), the data checksums and the current Fly release image (step 3). No production data was accessed.
+  - Recovery relies on Neon's native recovery (D16).
 
 ### CARD-002 — Payment method on expenses
 
