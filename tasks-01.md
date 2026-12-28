@@ -1,0 +1,405 @@
+# Improvement Backlog 01
+
+Planned on 2026-12-28. Only OPS-001 (verification, no code) is done; nothing else is implemented.
+
+**The application is in production with real data.** Every task must keep existing data, stay backward compatible, and avoid regressions.
+
+**No operation on real data, no restore, and no production deploy happens without the owner's explicit authorization** ([section 2.0](#20-authorization)). Approving this plan authorizes none of them and does not start implementation.
+
+This file holds the scope, acceptance criteria, and status of this stage. [TASKS.md](TASKS.md) stays as the V1 record. The workflow of [AGENTS.md](AGENTS.md) applies unchanged. When delegating a review, pass the task text from this file.
+
+## 1. Current state
+
+### 1.1 Production topology
+
+| Part | Where | Deploy trigger |
+| --- | --- | --- |
+| SPA | Vercel, `fm.it-rod.com`. `vercel.json` rewrites `/api` and `/sanctum/csrf-cookie` to `fm-api.it-rod.com`. | Commit on `main` (Vercel Git integration). |
+| API | Fly.io `financial-manager-backend`, `iad`, one `shared-cpu-1x` 512 MB machine, no volume. | Push to `main`, after CI (`flyctl deploy --ha=false`). `release_command` runs `migrate --force`. |
+| Database | Neon PostgreSQL 17, Free plan, `production` branch, AWS `us-east-1`, 6-hour history window. Reached through the `DB_URL` secret. | — |
+
+### 1.2 Findings
+
+| ID | Finding | Evidence | Not verified |
+| --- | --- | --- | --- |
+| F1 | Session idle lifetime is 120 minutes (framework default). | Production cookies answer `Max-Age=7200`. | — |
+| F2 | Sessions are files on the machine root filesystem. A stopped Fly machine restarts with a clean filesystem, so **each auto-stop and each deploy signs every user out**. | `fly.toml` (`SESSION_DRIVER=file`, `auto_stop_machines`, `min_machines_running = 0`), no volume, [Fly docs](https://fly.io/docs/reference/suspend-resume/). | Not reproduced with a signed-in user. |
+| F3 | The machine auto-stops after a few idle minutes (5–7 min after start in the logs: 3 stops in 38 min) and takes 2.1–2.4 s to become reachable. | Fly logs and machine events, 2026-12-28. | — |
+| F4 | During a cold start, Nginx accepts requests before PHP-FPM is listening. `GET /api/user` from `/login` failed with `connect() failed (111) ... upstream: fastcgi://127.0.0.1:9000`. This is one cause of **"We could not check your session"**. | Fly log 2026-12-28T17:42:06Z; `start-server` in `backend/Dockerfile`. | Response status seen by the browser (Nginx returns 502 for this error). Whether other causes exist. |
+| F5 | The SPA shows that message for any failure other than 401 (network, 429, 5xx) and never retries. | `frontend/src/identity/session.js`, `HomePage.jsx`, `LoginPage.jsx`, `VerifyEmailPage.jsx`. | — |
+| F8 | CI is green on the current `main` of both repositories. | `gh run list`, check runs. | Local suites were not run during planning. |
+
+## 2. Rules for every task
+
+### 2.0 Authorization
+
+The owner's explicit authorization is required **before each of these, every time**, naming the action and its target. An authorization does not carry over to another action, target, or task.
+
+| Area | Actions |
+| --- | --- |
+| Production data | Any connection to the production database, including read-only queries and checksums. Dumps, exports, and copies of data, including a Neon branch or snapshot of production. |
+| Restore | Any restore, whether into a new branch, another database, or in place. |
+| Deploy | Merge into `main` of `backend/` or `frontend/`, manual deploy, redeploy, or rollback on Fly.io or Vercel, and every production migration. |
+| Configuration | Changes to secrets, environment values, or settings on Neon, Fly.io, Vercel, or GitHub. |
+| Production use | Creating the test user (D14) and any write made with it. |
+
+Without authorization, the step waits and the task stays `In Progress`. Secrets and connection strings are never printed, logged, or committed.
+
+### 2.1 Execution (one task at a time, individual mode)
+
+1. Set the task to `In Progress`. Implement only its scope on one branch per affected repository.
+2. Write automated tests from the acceptance criteria. Features touching private data need two-user isolation tests.
+3. Run all gates:
+   - Backend: `docker compose --project-directory docker exec backend composer test`, then `composer lint` and `composer analyse`.
+   - Frontend (in `frontend/`): `npm run lint`, `npm test`, `npm run build`.
+   - Keyboard check at mobile and desktop widths in both themes for UI changes.
+4. Review with `backend-reviewer` and/or `frontend-reviewer`.
+5. Fix `BLOCKING` findings, rerun gates, review again.
+6. Deliver with [`commit-and-push`](.agents/skills/commit-and-push/SKILL.md). **Merging into `main` deploys to production and needs explicit authorization** (2.0).
+7. Check CI/CD: GitHub Actions validation and deploy job (backend), GitHub Actions and Vercel deployment (frontend).
+8. Run the post-deploy checks of the task, with the authorization of 2.0. Mark `Done` only after they pass.
+
+### 2.2 Compatibility and deploy
+
+- **Backend first, frontend second.** Merge the frontend only after the backend deploy is verified.
+- API changes are additive. A request from the previous SPA version must behave as before.
+- Migrations are **new files** and expand-only: nullable columns, or `NOT NULL` with a constant default. No column or table is dropped, renamed, or retyped. No data backfill.
+- Never run `migrate:fresh`, `migrate:rollback`, or `db:wipe` in production. The `migrate:fresh` note in the backend README applies to local databases only.
+- The previous backend version must keep working on the new schema, so that a code rollback needs no database change.
+- New fields enter the `submission_id` fingerprint only when the request sends them. Otherwise a retry that started before a deploy is rejected as a different submission.
+
+### 2.3 Migration gate (tasks with a migration)
+
+A merge into backend `main` runs the migration (`release_command`), so every step before the deploy happens **before the merge**.
+
+1. [OPS-001](#ops-001--production-safety-baseline) is `Done`.
+2. Rehearsal: on a local database at the current `main` schema, load legacy-shaped rows, apply the new migration, and confirm that the data checksums do not change.
+3. Every production migration, immediately before the merge (each action needs [2.0](#20-authorization)):
+   1. Run the data checksum query below and store its output outside the repositories.
+   2. **Take an independent backup:** `pg_dump` over a [direct connection](https://neon.com/docs/connect/connection-pooling), with a client at least as new as the server (PostgreSQL 17), kept outside the Neon project. Confirm that it completed without errors.
+   3. Record the current Fly release image.
+4. **First production migration only**, before the merge:
+   1. Restore a past point into a **new branch**, and the dump into an isolated database. Never restore over the production branch for a test.
+   2. Confirm that both restores succeed, with row counts and checksums matching the source.
+   3. Write the restore procedure and the time it took, without hosts or credentials in the repositories.
+5. After every migration deploy, run the data checksums again. A difference is explained only by rows the owner or a user changed (`updated_at` after the deploy).
+
+If a backup or a restore test fails, the migration does not proceed.
+
+The checksum query covers `users`, `accounts`, `categories`, `entries`, `transfers`, `recurring_series`, and `installment_plans`, over the columns that exist before the migration, for example:
+
+```sql
+SELECT count(*), sum(amount),
+       md5(string_agg(row(id, user_id, account_id, category_id, type, amount, description,
+                          expected_date, actual_date, is_credit_card, purchase_date)::text, ',' ORDER BY id))
+FROM entries WHERE id <= :max_id_before;
+```
+
+Branches, snapshots, dumps, and restored databases hold real personal data. Restrict access, keep dumps encrypted and out of the repositories, and delete test copies after use, with authorization.
+
+### 2.4 Recovery
+
+| Failure | Action |
+| --- | --- |
+| CI fails | Do not merge without green CI (enforced by the `main` ruleset). A failed backend CI deploys nothing. |
+| Image build or `release_command` fails | The deploy aborts and the previous release stays. Check `fly releases` and `fly logs`, confirm the schema state, fix forward. |
+| API regression after deploy | `fly releases --image`, then `fly deploy --image <previous image>`, or revert the code and push. Keep the migration file and leave the new columns in place. |
+| SPA regression after deploy | Vercel [instant rollback](https://vercel.com/docs/instant-rollback). On Hobby, only to the immediately previous deployment. It turns off production auto-assignment until a deployment is promoted again. |
+| Data damaged or lost | Stop writes. Within 6 hours of the failure, create a Neon branch at a point before it; after that, restore the latest independent backup into an isolated database. Compare, then recover rows or switch the application only after the owner approves. An in-place restore discards later writes. |
+
+Every action in this table needs the authorization of 2.0.
+
+### 2.5 Deploy prerequisites
+
+Verifications deferred from OPS-001. They are read-only and change no setting.
+
+| Before | Verify |
+| --- | --- |
+| First backend deploy | The current Fly release image is still available for rollback. |
+| First frontend deploy | Vercel plan, current deployment ID, how far [instant rollback](https://vercel.com/docs/instant-rollback) reaches, and whether [Deployment Checks](https://vercel.com/docs/deployment-checks) is available. |
+| Every production migration | Independent backup ([2.3](#23-migration-gate-tasks-with-a-migration), step 3). |
+| First production migration | Restore tests (2.3, step 4). |
+
+## 3. Approved decisions
+
+Approved by the owner on 2026-12-28. D4 was changed by the owner; the others were approved as recommended.
+
+| ID | Decision | Applies to |
+| --- | --- | --- |
+| D1 | Session idle lifetime of 7 days, renewed by activity. No absolute cap. | SESSION-002 |
+| D2 | Keep Fly `auto_stop` and fix the cold start failure (F4). | SESSION-001 |
+| D3 | Per-client rate limiting must use the real client address behind the proxies, in this stage. | SESSION-002 |
+| D4 | **When an account has a credit card, Due Day and Best Purchase Day are mandatory.** | CARD-001 |
+| D5 | The due date rule of [CARD-001](#card-001--account-credit-card-settings-and-due-date-rule), including month-end clamping and equal days. | CARD-001 |
+| D6 | The payment method is required in the new-expense form and optional in the API. Existing expenses show "Not informed". | CARD-002 |
+| D7 | Existing expenses stay editable, including card expenses on accounts without card settings. The account setting is enforced only when a request sends `payment_method=credit_card` and creates or changes that combination. No account is switched on automatically. | CARD-002 |
+| D8 | Installment plans and recurring series get no payment method selector and no automatic dates. | CARD-002 |
+| D9 | Editing replaces the due date only when the user changes purchase date, account, or method in that form and has not typed the due date. | CARD-002 |
+| D10 | Sex: `female`, `male`, or empty. State and City: free text. | PROFILE-001 |
+| D11 | Default page size 25 in the SPA. The API keeps 20 when `per_page` is absent. | EXPENSES-001 |
+| D12 | The Cash Flow purchase date filter narrows the selected month. | CASHFLOW-006 |
+| D13 | Expense status filter values: `pending`, `paid`. | EXPENSES-001 |
+| D14 | Production is verified with a dedicated test user created by the owner. Writes happen only in that user's data. | All |
+| D15 | The "Account" menu page is the profile section and moves to `/account`. | PROFILE-001 |
+
+### Conflicts with approved documents
+
+| Conflict | Handling |
+| --- | --- |
+| [REQUIREMENTS.md](REQUIREMENTS.md#credit-card-purchases-in-v1) excludes card settings and automatic due dates. | The approved request changes it. Record in SCOPE-001. |
+| AGENTS.md limits scope to FR-001–FR-040 and FR-054. | Record the new fields and filters as approved extensions in SCOPE-001. |
+| FR-004 requires a user-editable time zone, which does not exist. TASKS.md says per-user time zones are outside V1. | Out of scope here. PROFILE-001 does not add it. Owner to reconcile later. |
+| ARCHITECTURE.md lists production topology as TBD; the MySQL migration plan says the project is not in production. | SCOPE-001 records section 1.1. |
+
+## 4. Order and dependencies
+
+| # | Task | Repositories | Migration | Depends on |
+| --- | --- | --- | --- | --- |
+| 1 | OPS-001 Production safety baseline | none | No | — |
+| 2 | SCOPE-001 Record approved scope | root | No | — |
+| 3 | SESSION-001 Cold start readiness | backend | No | — |
+| 4 | SESSION-002 Persistent sessions | backend | Yes | OPS-001, SESSION-001 |
+| 5 | SESSION-003 Errors and retries | frontend | No | — |
+| 6 | PASSWORD-001 Show and hide password | frontend | No | — |
+| 7 | CATEGORIES-004 Category ordering | frontend | No | — |
+| 8 | PROFILE-001 Optional profile data | backend, frontend | Yes | OPS-001, SCOPE-001 |
+| 9 | CARD-001 Card settings and due date | backend, frontend | Yes | OPS-001, SCOPE-001 |
+| 10 | CARD-002 Payment method on expenses | backend, frontend | Yes | CARD-001, CATEGORIES-004 |
+| 11 | EXPENSES-001 List, page size, filters | backend, frontend | No | CATEGORIES-004, SCOPE-001 |
+| 12 | CASHFLOW-006 Filter, page size, edit links | backend, frontend | No | EXPENSES-001, SCOPE-001 |
+
+SCOPE-001 and each status update also touch the root repository.
+
+## 5. Tasks
+
+### OPS-001 — Production safety baseline
+
+- **Status** Done (2026-12-28)
+- **Scope** Read-only verification. No code, no connection to the production database, no backup or dump, no restore, and no change to infrastructure or settings. Backups and restore tests run with the migrations ([2.3](#23-migration-gate-tasks-with-a-migration)). Pending platform checks are [deploy prerequisites](#25-deploy-prerequisites).
+  1. **Neon configuration:** plan, region, PostgreSQL major version, production branch, `DB_URL` endpoint type (checked without printing the value), and compute scale-to-zero.
+  2. **Backup availability:** history window and snapshots, with their limits.
+  3. **Recovery mechanisms:** current Fly image and Vercel deployment.
+  4. **CI/CD security:** controls that protect `main`, secrets, and deploys.
+- **Acceptance Criteria**
+  - The Neon configuration and backup limits are recorded.
+  - The owner decided how to handle the history window: infrastructure unchanged, and an independent backup before every production migration.
+  - The current Fly image and the last reported Vercel deployment are recorded.
+  - The CI/CD controls to preserve are recorded. No vulnerability detail or sensitive value is written to the public repositories.
+  - Verifications not completed here are listed as prerequisites of the deploy they protect.
+
+#### Verification record — 2026-12-28
+
+**Neon** (plan, version, branch, region, and history window confirmed by the owner)
+
+| Item | Result |
+| --- | --- |
+| Plan and region | Free, AWS `us-east-1` (Fly runs in `iad`). |
+| PostgreSQL | 17, the same major version as local and CI. |
+| Production branch | `production`. |
+| `DB_URL` | Direct endpoint (not pooled), TLS required. |
+| History window | 6 hours. |
+| Snapshots ([Free plan limits](https://neon.com/docs/introduction/plans)) | One manual snapshot, no schedule. |
+| Scale to zero ([Free plan](https://neon.com/docs/introduction/scale-to-zero)) | After 5 idle minutes, cannot be disabled. |
+
+**Deploy targets**
+
+- Fly.io: current release v8, image tag `deployment-01M9V4Y6DK3R04KVG77K7MXZJQ`; previous v7, `deployment-01M9K76FQ5T038TRNPQ166XMY5`.
+- Vercel: last reported deployment is frontend commit `908f6ac` (GitHub commit status).
+
+**CI/CD controls to preserve**
+
+- `main` of root, backend, and frontend requires a pull request and squash merge, and blocks force push and deletion. Backend and frontend also require their CI check on an up-to-date branch.
+- Workflow token is read-only, actions are pinned by commit SHA, and checkout does not persist credentials.
+- The backend deploys only on a push to `main`, after validation, one deploy at a time.
+- Secret scanning and push protection are enabled.
+
+### SCOPE-001 — Record approved scope
+
+- **Status** To Do
+- **Scope** Update `REQUIREMENTS.md` (FR-004 profile fields, account card settings, payment method, due date rule, list filters and page sizes, category ordering) and `ARCHITECTURE.md` (production topology, database sessions). No code.
+- **Acceptance Criteria** Each decision D1–D15 appears in the owning document, and no statement contradicts this backlog. The database is recorded as Neon PostgreSQL.
+
+### SESSION-001 — Cold start readiness
+
+- **Status** To Do
+- **Scope** In `backend/Dockerfile`, start Nginx only after PHP-FPM accepts connections, with a bounded wait that exits on failure. Keep graceful shutdown. Optionally add an HTTP check on `/fpm-ping` to `fly.toml`. Apply D2.
+- **Acceptance Criteria**
+  - A request sent at any moment after container start is refused at connection level or answered by the application, never with 502.
+  - If PHP-FPM does not start, the container exits with an error.
+  - `SIGTERM` still stops both processes cleanly.
+- **Test Scenarios** CI does not build the image before the deploy job, so build it locally. Request `/api/user` in a tight loop while the container starts, several times. Stop the container and check the exit code. Run the existing suite.
+- **Post-deploy** Let the machine auto-stop, open `/login`, repeat at least 5 times. No `connect() failed` in `fly logs`.
+- **Rollback** Previous image. No data involved.
+
+### SESSION-002 — Persistent sessions and longer lifetime
+
+- **Status** To Do
+- **Scope** Add Laravel's standard `sessions` table. In `fly.toml`, set `SESSION_DRIVER=database` and `SESSION_LIFETIME` (D1). Renewal is Laravel's native sliding expiration; add no keep-alive polling and no custom tokens. Apply D3: resolve the client address through the Vercel → Fly chain, and prove that a forged `X-Forwarded-For` does not change it.
+- **Acceptance Criteria**
+  - A session survives a machine stop/start and a deploy.
+  - A request before expiry renews the session and both cookies. After the idle lifetime, protected requests answer 401.
+  - Cookies keep `Secure`, `SameSite=Lax`, and `HttpOnly` on the session cookie. Login still regenerates the session ID.
+  - Logout still makes the old cookie useless (IDENTITY-003).
+  - After a password reset, the user's other sessions stop working. Verify it, using Laravel's native mechanism if a change is needed. Another user's sessions are unaffected.
+  - With D3: two client addresses get separate rate limit buckets.
+- **Test Scenarios** Feature tests with the `database` driver (the suite uses `array`): persistence, renewal just before expiry, expiry just after it, logout, password reset with two sessions and two users, CSRF rejection.
+- **Compatibility** Users sign in once after this deploy. This already happens on every deploy today.
+- **Post-deploy** Cookie `Max-Age` matches D1. Sign in with the test user, wait for auto-stop, reload: still signed in.
+- **Rollback** Previous image. The unused `sessions` table stays. Users sign in again.
+
+### SESSION-003 — Authentication and communication errors
+
+- **Status** To Do
+- **Scope** In the shared client only: a timeout and a bounded retry with backoff for reads (`GET` and the CSRF cookie) on network failure, timeout, 502, 503, and 504. **Writes are never retried automatically.** The timeout must cover a Fly cold start plus a Neon compute wake (setting recorded in OPS-001). Reuse one session check for Home, Login, and Verify Email. Show distinct messages.
+- **Acceptance Criteria**
+
+  | Condition | Behavior |
+  | --- | --- |
+  | Transient failure, then success | The page loads with no error shown. A status text says it is reconnecting. |
+  | Offline or unreachable after retries | Message about the connection, with "Try again". |
+  | 500, or 502/503/504 after retries | Message that the server is unavailable, with "Try again". 500 is not retried. |
+  | 429 | Shows the wait from `Retry-After`. No retry. |
+  | 401 | Sign-in view, not an error. |
+  | 409 or 419 | Existing reload-session view. |
+  | Write with unknown outcome | Says it could not confirm the save and asks to check the history before retrying. |
+
+- **Test Scenarios** Fake API for each row, including the number of requests sent, a write failing with 502 sent exactly once, a creation retried by the user with the same `submission_id`, and no state update after navigation.
+- **Post-deploy** Open the app after an auto-stop; check offline behavior in the browser.
+
+### PASSWORD-001 — Show and hide password
+
+- **Status** To Do
+- **Scope** One shared password field used by Login, Registration, and Reset Password (the only password forms today). Frontend only.
+- **Acceptance Criteria**
+  - Hidden by default. The toggle is a `type="button"` control with an accessible name and state, reachable by keyboard.
+  - Toggling keeps the value and does not submit. It is disabled while the form is pending.
+  - `name`, `autocomplete`, hint, error association, and focus on invalid field keep working.
+- **Test Scenarios** For each form: toggle twice, value kept, request body unchanged.
+
+### CATEGORIES-004 — Category ordering
+
+- **Status** To Do
+- **Scope** Client side only. Sortable Name, Type, and Origin columns in the category table. One shared helper orders category options in the expense, income, recurrence, installment, and Cash Flow selectors. The API order does not change.
+- **Acceptance Criteria**
+  - Each column toggles ascending and descending, exposes `aria-sort`, and breaks ties by name. The initial order stays as today.
+  - Selectors are alphabetical, ignoring case and accents.
+  - The predefined "Other expenses" (matched by `origin` and name, not ID) is last in every selector that lists expense categories, including the mixed Cash Flow filter. A custom category with that name sorts normally. "Other income" sorts alphabetically.
+  - Edit forms keep the saved category selected.
+- **Test Scenarios** Accented and mixed-case custom names; new, renamed, and deleted categories while sorted; empty list; another user's categories absent.
+
+### PROFILE-001 — Optional profile data
+
+- **Status** To Do
+- **Scope** Nullable columns on `users`: `full_name`, `sex`, `birth_date`, `city`, `state`. New `GET` and `PATCH /api/profile` under the verified-session middleware. New `/account` page showing the email and the form (D10, D15).
+- **Acceptance Criteria**
+  - All fields are optional. Each can be saved, changed, and cleared. An omitted field is unchanged.
+  - Text is trimmed and limited to 255 characters; `birth_date` is a valid date from 1900-01-01 up to today in the business time zone.
+  - `email`, `password`, and verification state cannot be changed through this endpoint.
+  - `GET /api/user` keeps its current response. Profile values are never logged.
+  - Existing users have empty fields and keep working.
+- **Test Scenarios** Two users; guest 401, unverified 403, missing CSRF or session context rejected; partial update; clearing; invalid sex and date; mass-assignment attempt.
+- **Post-deploy** Checksums of `users` unchanged; save and clear the test user's profile.
+- **Rollback** Previous images. Columns stay.
+
+### CARD-001 — Account credit card settings and due date rule
+
+- **Status** To Do
+- **Scope** `accounts`: `has_credit_card boolean not null default false`, `card_due_day` and `card_best_purchase_day` nullable, 1–31, with a database check that both days exist when `has_credit_card` is true (D4). Existing rows are `false`, so the check accepts them without any data change. Expose them in account responses, accept them on create and update, and add the form controls. The rule lives in `Accounts`, with a read-only `GET /api/accounts/{id}/card-due-date?purchase_date=YYYY-MM-DD`. Pix and Debit Card are available on every account and need no column.
+- **Due date rule** (D5). A day past the end of a month means its last day.
+  1. Cycle month: the purchase month if the purchase date is before that month's best purchase day, otherwise the next month.
+  2. Due month: the cycle month if `due_day >= best_day` (configured values), otherwise the month after it.
+  3. Due date: `due_day` in the due month.
+
+  | Due | Best | Purchase | Expected date |
+  | --- | --- | --- | --- |
+  | 10 | 3 | 2027-01-02 / 01-03 / 01-04 | 2027-01-10 / 02-10 / 02-10 |
+  | 10 | 3 | 2027-12-03 | 2028-01-10 |
+  | 5 | 28 | 2027-01-27 / 01-28 | 2027-02-05 / 03-05 |
+  | 5 | 28 | 2027-12-28 | 2028-02-05 |
+  | 31 | 20 | 2027-02-10 / 2028-02-10 | 2027-02-28 / 2028-02-29 |
+  | 10 | 29 | 2028-02-28 / 02-29 | 2028-03-10 / 04-10 |
+  | 10 | 29 | 2027-02-28 | 2027-04-10 |
+  | 10 | 31 | 2027-02-27 / 02-28 | 2027-03-10 / 04-10 |
+  | 30 | 31 | 2027-02-27 / 02-28 | 2027-03-30 / 04-30 |
+  | 10 | 10 | 2027-01-09 / 01-10 | 2027-01-10 / 02-10 |
+
+- **Acceptance Criteria**
+  - Existing accounts read `has_credit_card=false` with empty days. Balances and history do not change, and nothing forces them to be configured.
+  - With a credit card, both days are mandatory: a create or update that would leave the card on without both answers 422 with field errors and changes nothing. The form marks both as required when the card is on. Enabling the card needs both days unless they are already stored.
+  - Accounts without a card need neither day. Renaming them or editing their balance works as today.
+  - The due date is always after the purchase date.
+  - A `PATCH` with only card fields is valid; a rename or balance edit without them keeps them, including from the previous SPA. Turning the card off keeps the stored days.
+  - Saving card settings changes no entry.
+  - The endpoint answers 404 for another user's account and 422 for an account without a card or with an invalid date.
+- **Test Scenarios** Unit test with the table above, plus an exhaustive check of all day pairs over a leap and a common year. Two users; validation bounds; enabling with none, one, and both days; removing a day while the card is on; disabling and enabling again; old request bodies on accounts with and without a card.
+- **Post-deploy** Checksums of `accounts` (existing columns) unchanged; configure the test user's account.
+- **Rollback** Previous images. Columns stay.
+
+### CARD-002 — Payment method on expenses
+
+- **Status** To Do
+- **Scope** `entries.payment_method` nullable, storing only `pix` or `debit_card`. `is_credit_card` stays the single source for credit card. The API field `payment_method` reads `credit_card` when the flag is set, else the stored value, else `null`. No backfill. The expense form replaces the card checkbox with a method selector, shows Credit Card only for card accounts (and for an expense that already is one), and suggests the due date from the CARD-001 endpoint. Details show the method.
+- **Write rules**
+  - `credit_card` sets the flag and clears the column; `pix`/`debit_card` clear the flag and set the column.
+  - Without `payment_method` (old SPA): `is_credit_card=true` behaves as today; `false` keeps a stored Pix or Debit value.
+  - Conflicting `payment_method` and `is_credit_card` answer 422. Income rejects the field.
+  - The card requirement follows D7 and crosses modules only through the `EntryAccounts` Public API.
+- **Acceptance Criteria**
+  - Pix and Debit expenses keep today's behavior, including a manual due date and an optional purchase date.
+  - Credit Card requires a purchase date (current rule) and fills the due date, which the user can override. The saved value is the one sent.
+  - On an account without a card (an existing card expense), no date is suggested and the due date stays as stored or typed.
+  - Changing account card settings, bulk payment, or a schedule edit never recalculates an existing due date.
+  - A replayed pre-deploy submission still returns the original record.
+  - Balances, projections, Cash Flow, Dashboard, and bulk payment give the same figures as before.
+- **Existing expenses stay editable** (D7)
+  - A card expense on an account without card settings reads as Credit Card. Its description, amount, category, dates, and status can be edited, and it can be paid, bulk-paid, and deleted, **without configuring the account**.
+  - Its edit form keeps Credit Card listed and selected. Saving without touching the method changes neither method nor flag.
+  - An expense shown as "Not informed" can be saved without choosing a method (D6 applies to new expenses only).
+  - Only choosing Credit Card for an expense, or moving a card expense to another account, requires that account to have a card, and only when the request sends `payment_method` (D7).
+  - Archived account and negative balance rules apply as today.
+- **Test Scenarios** Existing card expense on an unconfigured account edited, paid, bulk-paid, and deleted through both the previous and the new request shape, plus its edit form; "Not informed" expense edited; moving a card expense to accounts with and without a card. Each method on create and edit; old payloads; switching method; method not allowed by account; foreign and archived account; manual override kept across purchase date changes; slow or failed suggestion does not overwrite input or block saving; installment edit keeps the method; fingerprint replay without the new field; two users.
+- **Post-deploy** Checksums of `entries` unchanged; create one Pix and one card expense with the test user.
+- **Rollback** Previous images. Because the flag stays authoritative, rows written by the old version remain consistent.
+
+### EXPENSES-001 — Expense list, page size, and filters
+
+- **Status** To Do
+- **Scope** `GET /api/expenses` accepts `per_page` (10, 25, 50, 100), `search`, `account_id`, `category_id`, `status`, `purchase_from`, `purchase_to`, `expected_from`, `expected_to`. The list shows the purchase date and gains a filter form kept in the URL, "Clear filters", and a shared page size selector. `GET /api/income` and the income page do not change.
+- **Acceptance Criteria**
+  - With no parameters, the response matches today's (20 per page, newest ID first).
+  - Filters combine with AND. Date ranges are inclusive; either end may be empty; an end before its start answers 422.
+  - "Due date" is `expected_date`. Entries without a purchase date are excluded only while a purchase filter is active.
+  - Search reuses the existing case- and accent-insensitive partial match.
+  - Changing a filter or page size returns to page 1; page links keep them. Archived accounts are selectable.
+  - Existing information and actions remain. A missing purchase date is not invented.
+- **Test Scenarios** Each filter and combinations; range boundaries; `per_page` invalid values; 0, 1, and more than one page; `%` and `_` in search; another user's account and category IDs return nothing; old request; clear filters.
+- **Post-deploy** Filter and paginate real history read-only, without saving anything.
+
+### CASHFLOW-006 — Purchase date filter, page size, and edit links
+
+- **Status** To Do
+- **Scope** Add `purchase_from`/`purchase_to` to movements **and to both bulk payment requests** (preview and POST), and `per_page` to movements. Show the purchase date in rows. Each row links to the edit page of its income, expense, or transfer.
+- **Acceptance Criteria**
+  - The purchase filter narrows the selected month (D12). Income and transfers are excluded while it is active. Subtotals follow the list.
+  - Summary, balances, and projection are identical with and without the filter.
+  - **Bulk payment settles exactly the filtered set shown to the user**, including the purchase date filter. A changed set is rejected as today.
+  - Without `per_page`, the API returns 20 items.
+  - Rows are keyboard-operable links. Edit pages of archived accounts keep the existing reactivation message. Editing rules and confirmations do not change.
+  - Month navigation and pagination keep the filters.
+- **Test Scenarios** Filter alone and combined with every existing filter; boundaries; bulk payment with the filter (count, total, stale set, replay); old bulk request without the new fields; page sizes; links by kind; two users.
+- **Post-deploy** Compare summary figures before and after the deploy for the same month. Run bulk payment only with the test user.
+
+## 6. Risks to production data
+
+| Risk | Mitigation |
+| --- | --- |
+| Untested restore path | The migration gate (2.3) tests restores before the first migration. |
+| 6-hour history window shorter than the time to notice a problem | Independent backup before every migration (2.3). Accepted by the owner: writes made after the latest backup cannot be recovered once the window has passed. |
+| Unauthorized action on real data or production | Section 2.0. |
+| Bulk payment settles more than the screen shows | CASHFLOW-006 filters preview and POST; backend deploys first. |
+| Existing card expenses become uneditable or silently lose the card flag | D7 acceptance criteria and compatibility tests in CARD-002. |
+| Retry rejected or duplicated after a deploy | Fingerprint rule in 2.2. |
+| Frontend goes live with red CI or before the API | Backend-first order and required CI checks. |
+| Longer sessions on shared or compromised devices | D1, and session invalidation on password reset in SESSION-002. |
+| Profile data is personal data | Own endpoint, never logged, isolation tests. |
+| Single machine: short unavailability on deploy | SESSION-003 retries reads; writes report unknown outcome. |
