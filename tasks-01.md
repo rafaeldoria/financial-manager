@@ -256,7 +256,7 @@ SCOPE-001 and each status update also touch the root repository.
   - Validation: backend `composer test` (230 tests), `composer lint`, and `composer analyse` passed; frontend lint, 346 tests, and build passed. `backend-reviewer` and `frontend-reviewer`: `APPROVED`, no `BLOCKING` findings.
   - Rehearsal (2.3, step 2): data checksums identical before and after the migration on local legacy-shaped rows. The production image was also checked against a local database: the session survived stop/start and a new container.
   - Password reset needed no code change: Sanctum's `AuthenticateSession` already ends the other sessions; a test now covers it.
-  - Pending, in order: migration gate with backup and restore tests (2.3, steps 3 and 4), backend merge and deploy, `ORIGIN_SECRET` on Fly.io and Vercel, frontend merge and deploy, post-deploy checks, including that two clients get separate rate limit buckets through Vercel.
+  - Pending, in order: migration gate with backup and restore tests (2.3, steps 3 and 4), `ORIGIN_SECRET` staged on Fly.io (`--stage`, applied by the deploy) and added to Vercel Production, backend merge and deploy, frontend merge and deploy, post-deploy checks, including that two clients get separate rate limit buckets through Vercel.
 
 ### SESSION-003 — Authentication and communication errors
 
