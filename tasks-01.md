@@ -285,7 +285,7 @@ SCOPE-001 and each status update also touch the root repository.
 
 ### CATEGORIES-004 — Category ordering
 
-- **Status** In Progress
+- **Status** Done (2026-12-28)
 - **Scope** Client side only. Sortable Name, Type, and Origin columns in the category table. One shared helper orders category options in the expense, income, recurrence, installment, and Cash Flow selectors. The API order does not change.
 - **Acceptance Criteria**
   - Each column toggles ascending and descending, exposes `aria-sort`, and breaks ties by name. The initial order stays as today.
@@ -296,7 +296,8 @@ SCOPE-001 and each status update also touch the root repository.
 - **Delivery record** 2026-12-28. Frontend [PR #22](https://github.com/rafaeldoria/financial-manager-frontend/pull/22), commit `5d1fdd5`.
   - Change: the category table sorts by Name, Type, or Origin, with name ascending as the tie-breaker in both directions. The five category selectors share one ordering helper. No API change. Renaming happens on its own page, so the list returns to the initial order afterwards.
   - Validation: `npm run lint`, `npm test` (346 tests), `npm run build`, and CI pass; the new tests failed when rules were broken on purpose; the keyboard check passed at 320, 375, and 1280 px in both themes against a local fake API. `frontend-reviewer`: `APPROVED`, no `BLOCKING` or `WARNING` findings. Isolation between users stays in the unchanged backend; the backend gates were not run.
-  - Pending: merge by the owner, which deploys the SPA. Production was not accessed. The task defines no post-deploy check.
+  - Deploy: squash merged into `main` as `2e4b50f`. CI on `main` passed and Vercel reported the deployment completed. `fm.it-rod.com` serves the new bundle (public static files read only; no sign-in and no API request).
+  - The owner approved the manual validation. The task defines no post-deploy check.
 
 ### PROFILE-001 — Optional profile data
 
