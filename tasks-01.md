@@ -269,13 +269,14 @@ SCOPE-001 and each status update also touch the root repository.
 
 ### PASSWORD-001 — Show and hide password
 
-- **Status** To Do
+- **Status** Done (2026-12-28)
 - **Scope** One shared password field used by Login, Registration, and Reset Password (the only password forms today). Frontend only.
 - **Acceptance Criteria**
   - Hidden by default. The toggle is a `type="button"` control with an accessible name and state, reachable by keyboard.
   - Toggling keeps the value and does not submit. It is disabled while the form is pending.
   - `name`, `autocomplete`, hint, error association, and focus on invalid field keep working.
 - **Test Scenarios** For each form: toggle twice, value kept, request body unchanged.
+- **Delivery record** 2026-12-28. Frontend [PR #21](https://github.com/rafaeldoria/financial-manager-frontend/pull/21), commit `3b98ff3`, merged into `main` as `519bece`. Login, Registration, and Reset Password share `PasswordField`. `npm run lint`, `npm test` (324 tests), `npm run build`, and CI pass; the new tests failed when rules were broken on purpose; the keyboard check passed at 320, 375, and 1280 px in both themes against a local fake API; `frontend-reviewer` approved. The owner approved the manual validation. The task defines no post-deploy check.
 
 ### CATEGORIES-004 — Category ordering
 
