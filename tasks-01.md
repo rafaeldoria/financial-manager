@@ -369,7 +369,7 @@ SCOPE-001 and each status update also touch the root repository.
 
 ### CARD-002 — Payment method on expenses
 
-- **Status** To Do
+- **Status** In Progress
 - **Scope** `entries.payment_method` nullable, storing only `pix` or `debit_card`. `is_credit_card` stays the single source for credit card. The API field `payment_method` reads `credit_card` when the flag is set, else the stored value, else `null`. No backfill. The expense form replaces the card checkbox with a method selector, shows Credit Card only for card accounts (and for an expense that already is one), and suggests the due date from the CARD-001 endpoint. Details show the method.
 - **Write rules**
   - `credit_card` sets the flag and clears the column; `pix`/`debit_card` clear the flag and set the column.
@@ -392,6 +392,12 @@ SCOPE-001 and each status update also touch the root repository.
 - **Test Scenarios** Existing card expense on an unconfigured account edited, paid, bulk-paid, and deleted through both the previous and the new request shape, plus its edit form; "Not informed" expense edited; moving a card expense to accounts with and without a card. Each method on create and edit; old payloads; switching method; method not allowed by account; foreign and archived account; manual override kept across purchase date changes; slow or failed suggestion does not overwrite input or block saving; installment edit keeps the method; fingerprint replay without the new field; two users.
 - **Post-deploy** Checksums of `entries` unchanged; create one Pix and one card expense with the test user.
 - **Rollback** Previous images. Because the flag stays authoritative, rows written by the old version remain consistent.
+- **Delivery record** 2026-12-28, waiting for the owner's merge and production validation. Backend [PR #27](https://github.com/rafaeldoria/financial-manager-backend/pull/27) and frontend [PR #28](https://github.com/rafaeldoria/financial-manager-frontend/pull/28), both drafts stacked on CARD-001. Neither is merged.
+  - Change: the optional payment method on expenses, the method selector with the due date suggestion, and the method in the details.
+  - Validation: backend `composer test` (332 tests), `composer lint`, `composer analyse`, and CI passed; frontend lint, 468 tests, build, and CI passed. `backend-reviewer`: `APPROVED`. `frontend-reviewer`: one `BLOCKING` finding fixed, then `APPROVED`. Keyboard check of the new-expense form at 375 and 1280 px in both themes against a local backend.
+  - Rehearsal (2.3, step 2): data checksums identical before and after the migration on local legacy-shaped rows. The CARD-001 backend tests pass on the new schema.
+  - Pending before the backend merge: CARD-001 deployed, then the data checksums and the current Fly release image (2.3, step 3). No production data was accessed.
+  - Recovery relies on Neon's native recovery (D16).
 
 ### EXPENSES-001 — Expense list, page size, and filters
 
