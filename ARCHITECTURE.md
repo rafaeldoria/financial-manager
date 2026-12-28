@@ -48,11 +48,11 @@ The application is in production with real data. State recorded on 2026-12-28 ([
 
 | Part | Where | Deploy trigger |
 | --- | --- | --- |
-| SPA | Vercel, `fm.it-rod.com`. `vercel.json` rewrites `/api` and `/sanctum/csrf-cookie` to `fm-api.it-rod.com`, so the browser sees one origin. | Commit on `main` (Vercel Git integration). |
+| SPA | Vercel, `fm.it-rod.com`. `vercel.json` proxies `/api` and `/sanctum/csrf-cookie` to `fm-api.it-rod.com`, so the browser sees one origin. | Commit on `main` (Vercel Git integration). |
 | API | Fly.io `financial-manager-backend`, `iad`, one `shared-cpu-1x` 512 MB machine without a volume, Nginx and PHP-FPM in one container. The machine stops when idle and starts on demand. | Push to `main`, after CI. The release command runs `migrate --force`. |
 | Database | Neon PostgreSQL 17, Free plan, `production` branch, AWS `us-east-1`, direct endpoint with TLS through the `DB_URL` secret. 6-hour history window; compute scales to zero after 5 idle minutes. | — |
 
-Production sessions are currently files on the machine filesystem with a 120-minute idle lifetime, so they do not survive a machine stop or a deploy. The approved change is described under [Sessions and production operation](#sessions-and-production-operation).
+Production sessions are stored in the database with a 7-day idle lifetime, so they survive machine stops and deploys. See [Sessions and production operation](#sessions-and-production-operation).
 
 ## TO-BE
 
@@ -104,10 +104,10 @@ The diagram shows responsibilities and interactions. Dotted lines denote roadmap
 Approved on 2026-12-28. Implementation status is in [tasks-01.md](tasks-01.md).
 
 - **Database sessions.** Production stores sessions with Laravel's `database` driver in the standard `sessions` table, so they survive machine stops and deploys. The idle lifetime is 7 days, renewed by Laravel's native sliding expiration, with no absolute cap (D1). Add no keep-alive polling and no custom tokens. A password reset ends the user's other sessions. Local development keeps file sessions.
-- **Client address.** Per-client rate limiting resolves the real client address through the Vercel → Fly.io chain; a forged `X-Forwarded-For` must not change it (D3).
+- **Client address.** Per-client rate limiting resolves the real client address through the Vercel → Fly.io chain; a forged `X-Forwarded-For` must not change it (D3). Laravel takes the connecting address from Fly.io's `Fly-Client-IP`, and takes the visitor from Vercel's `X-Real-IP` only when the request carries a secret shared by Vercel and the API. The secret is needed because the API also accepts direct requests and Vercel publishes no fixed egress addresses. [Configuration](backend/README.md#client-address)
 - **Cold start.** The machine keeps stopping when idle. Nginx starts only after PHP-FPM accepts connections (D2).
 - **Verification.** Production is verified with a dedicated test user created by the owner, and writes happen only in that user's data (D14).
-- **Change safety.** Deploys, production data access, restores, and configuration changes require the owner's [authorization](tasks-01.md#20-authorization). API changes are additive, migrations are expand-only, the backend deploys before the frontend, and an independent backup precedes every production migration ([compatibility and migration rules](tasks-01.md#22-compatibility-and-deploy)).
+- **Change safety.** Deploys, production data access, restores, and configuration changes require the owner's [authorization](tasks-01.md#20-authorization). API changes are additive, migrations are expand-only, the backend deploys before the frontend, and recovery relies exclusively on Neon's native recovery, without an independent backup (D16) ([compatibility and migration rules](tasks-01.md#22-compatibility-and-deploy)).
 
 ### Approved extensions
 

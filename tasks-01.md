@@ -70,21 +70,20 @@ Without authorization, the step waits and the task stays `In Progress`. Secrets 
 
 ### 2.3 Migration gate (tasks with a migration)
 
-A merge into backend `main` runs the migration (`release_command`), so every step before the deploy happens **before the merge**.
+A merge into backend `main` runs the migration (`release_command`), so every step before the deploy happens **before the merge**. Recovery relies exclusively on Neon's native recovery; no independent backup is taken (D16).
 
 1. [OPS-001](#ops-001--production-safety-baseline) is `Done`.
 2. Rehearsal: on a local database at the current `main` schema, load legacy-shaped rows, apply the new migration, and confirm that the data checksums do not change.
 3. Every production migration, immediately before the merge (each action needs [2.0](#20-authorization)):
    1. Run the data checksum query below and store its output outside the repositories.
-   2. **Take an independent backup:** `pg_dump` over a [direct connection](https://neon.com/docs/connect/connection-pooling), with a client at least as new as the server (PostgreSQL 17), kept outside the Neon project. Confirm that it completed without errors.
-   3. Record the current Fly release image.
-4. **First production migration only**, before the merge:
-   1. Restore a past point into a **new branch**, and the dump into an isolated database. Never restore over the production branch for a test.
-   2. Confirm that both restores succeed, with row counts and checksums matching the source.
+   2. Record the current Fly release image.
+4. **Once, before the next production migration** (not recorded for the first one, SESSION-002):
+   1. Restore a past point into a **new branch**. Never restore over the production branch for a test.
+   2. Confirm that the restore succeeds, with row counts and checksums matching the source.
    3. Write the restore procedure and the time it took, without hosts or credentials in the repositories.
 5. After every migration deploy, run the data checksums again. A difference is explained only by rows the owner or a user changed (`updated_at` after the deploy).
 
-If a backup or a restore test fails, the migration does not proceed.
+If the restore test fails, the migration does not proceed.
 
 The checksum query covers `users`, `accounts`, `categories`, `entries`, `transfers`, `recurring_series`, and `installment_plans`, over the columns that exist before the migration, for example:
 
@@ -95,7 +94,7 @@ SELECT count(*), sum(amount),
 FROM entries WHERE id <= :max_id_before;
 ```
 
-Branches, snapshots, dumps, and restored databases hold real personal data. Restrict access, keep dumps encrypted and out of the repositories, and delete test copies after use, with authorization.
+Branches, snapshots, and restored databases hold real personal data. Restrict access, and delete test copies after use, with authorization.
 
 ### 2.4 Recovery
 
@@ -105,7 +104,7 @@ Branches, snapshots, dumps, and restored databases hold real personal data. Rest
 | Image build or `release_command` fails | The deploy aborts and the previous release stays. Check `fly releases` and `fly logs`, confirm the schema state, fix forward. |
 | API regression after deploy | `fly releases --image`, then `fly deploy --image <previous image>`, or revert the code and push. Keep the migration file and leave the new columns in place. |
 | SPA regression after deploy | Vercel [instant rollback](https://vercel.com/docs/instant-rollback). On Hobby, only to the immediately previous deployment. It turns off production auto-assignment until a deployment is promoted again. |
-| Data damaged or lost | Stop writes. Within 6 hours of the failure, create a Neon branch at a point before it; after that, restore the latest independent backup into an isolated database. Compare, then recover rows or switch the application only after the owner approves. An in-place restore discards later writes. |
+| Data damaged or lost | Stop writes. Within the 6-hour history window, create a Neon branch at a point before the failure. Compare, then recover rows or switch the application only after the owner approves. An in-place restore discards later writes. After the window there is no independent copy to restore (D16). |
 
 Every action in this table needs the authorization of 2.0.
 
@@ -117,12 +116,12 @@ Verifications deferred from OPS-001. They are read-only and change no setting.
 | --- | --- |
 | First backend deploy | The current Fly release image is still available for rollback. |
 | First frontend deploy | Vercel plan, current deployment ID, how far [instant rollback](https://vercel.com/docs/instant-rollback) reaches, and whether [Deployment Checks](https://vercel.com/docs/deployment-checks) is available. |
-| Every production migration | Independent backup ([2.3](#23-migration-gate-tasks-with-a-migration), step 3). |
-| First production migration | Restore tests (2.3, step 4). |
+| Every production migration | Data checksums and current Fly release image ([2.3](#23-migration-gate-tasks-with-a-migration), step 3). |
+| Next production migration | Neon restore test (2.3, step 4). |
 
 ## 3. Approved decisions
 
-Approved by the owner on 2026-12-28. D4 was changed by the owner; the others were approved as recommended.
+Approved by the owner on 2026-12-28. D4 was changed by the owner; D1–D15 were otherwise approved as recommended. D16 was decided after SESSION-002 and replaces the independent backup planned before production migrations.
 
 | ID | Decision | Applies to |
 | --- | --- | --- |
@@ -141,6 +140,7 @@ Approved by the owner on 2026-12-28. D4 was changed by the owner; the others wer
 | D13 | Expense status filter values: `pending`, `paid`. | EXPENSES-001 |
 | D14 | Production is verified with a dedicated test user created by the owner. Writes happen only in that user's data. | All |
 | D15 | The "Account" menu page is the profile section and moves to `/account`. | PROFILE-001 |
+| D16 | **Recovery relies exclusively on Neon's native recovery.** No independent backup is taken, including before production migrations. | Tasks with a migration |
 
 ### Conflicts with approved documents
 
@@ -182,7 +182,7 @@ SCOPE-001 and each status update also touch the root repository.
   4. **CI/CD security:** controls that protect `main`, secrets, and deploys.
 - **Acceptance Criteria**
   - The Neon configuration and backup limits are recorded.
-  - The owner decided how to handle the history window: infrastructure unchanged, and an independent backup before every production migration.
+  - The owner decided how to handle the history window: infrastructure unchanged, and an independent backup before every production migration (later replaced by D16).
   - The current Fly image and the last reported Vercel deployment are recorded.
   - The CI/CD controls to preserve are recorded. No vulnerability detail or sensitive value is written to the public repositories.
   - Verifications not completed here are listed as prerequisites of the deploy they protect.
@@ -239,8 +239,8 @@ SCOPE-001 and each status update also touch the root repository.
 
 ### SESSION-002 — Persistent sessions and longer lifetime
 
-- **Status** To Do
-- **Scope** Add Laravel's standard `sessions` table. In `fly.toml`, set `SESSION_DRIVER=database` and `SESSION_LIFETIME` (D1). Renewal is Laravel's native sliding expiration; add no keep-alive polling and no custom tokens. Apply D3: resolve the client address through the Vercel → Fly chain, and prove that a forged `X-Forwarded-For` does not change it.
+- **Status** Done (2026-12-28)
+- **Scope** Add Laravel's standard `sessions` table. In `fly.toml`, set `SESSION_DRIVER=database` and `SESSION_LIFETIME` (D1). Renewal is Laravel's native sliding expiration; add no keep-alive polling and no custom tokens. Apply D3: resolve the client address through the Vercel → Fly chain, and prove that a forged `X-Forwarded-For` does not change it. Extension approved by the owner on 2026-12-28: Vercel sends a shared secret with proxied `/api` requests (frontend `vercel.json`), because the API also accepts direct requests. The secret is `ORIGIN_SECRET` on Fly.io and Vercel.
 - **Acceptance Criteria**
   - A session survives a machine stop/start and a deploy.
   - A request before expiry renews the session and both cookies. After the idle lifetime, protected requests answer 401.
@@ -252,10 +252,18 @@ SCOPE-001 and each status update also touch the root repository.
 - **Compatibility** Users sign in once after this deploy. This already happens on every deploy today.
 - **Post-deploy** Cookie `Max-Age` matches D1. Sign in with the test user, wait for auto-stop, reload: still signed in.
 - **Rollback** Previous image. The unused `sessions` table stays. Users sign in again.
+- **Delivery record** 2026-12-28. Backend [PR #23](https://github.com/rafaeldoria/financial-manager-backend/pull/23), squash merged as `46d0307`. Frontend [PR #23](https://github.com/rafaeldoria/financial-manager-frontend/pull/23), squash merged as `cc63c5e`.
+  - Validation: backend `composer test` (230 tests), `composer lint`, `composer analyse`, and CI passed; frontend lint, 346 tests, build, and CI passed. `backend-reviewer` and `frontend-reviewer`: `APPROVED`, no `BLOCKING` findings.
+  - Rehearsal (2.3, step 2): data checksums identical before and after the migration on local legacy-shaped rows. The production image was also checked against a local database: the session survived stop/start and a new container.
+  - Password reset needed no code change: Sanctum's `AuthenticateSession` already ends the other sessions; a test now covers it.
+  - Deploy: Fly.io release v10, image `deployment-01MAZ6NAJAB4P9M4A9RD3CPBE1`; the release command (`migrate --force`) completed and `ORIGIN_SECRET` is deployed. Rollback image: v9, `deployment-01MAZ0S0SZFH83KWRY1530K432`. The Vercel deployment succeeded.
+  - Recovery: no independent backup was taken (D16). No production data checksum comparison or restore test is recorded.
+  - Manual validation: the owner validated the application in production and reported that everything works.
+  - Client address (D3), checked in production with `GET /api/time-zones`, which does not use the database: requests from one machine through `fm.it-rod.com` and directly to `fm-api.it-rod.com` shared one rate limit bucket, and forged `X-Forwarded-For`, `X-Real-IP`, and `X-Origin-Secret` did not open another. Two different client networks were not compared in production; automated tests cover their separate buckets.
 
 ### SESSION-003 — Authentication and communication errors
 
-- **Status** To Do
+- **Status** Done (2026-12-28)
 - **Scope** In the shared client only: a timeout and a bounded retry with backoff for reads (`GET` and the CSRF cookie) on network failure, timeout, 502, 503, and 504. **Writes are never retried automatically.** The timeout must cover a Fly cold start plus a Neon compute wake (setting recorded in OPS-001). Reuse one session check for Home, Login, and Verify Email. Show distinct messages.
 - **Acceptance Criteria**
 
@@ -271,6 +279,10 @@ SCOPE-001 and each status update also touch the root repository.
 
 - **Test Scenarios** Fake API for each row, including the number of requests sent, a write failing with 502 sent exactly once, a creation retried by the user with the same `submission_id`, and no state update after navigation.
 - **Post-deploy** Open the app after an auto-stop; check offline behavior in the browser.
+- **Delivery record** 2026-12-28. Frontend [PR #24](https://github.com/rafaeldoria/financial-manager-frontend/pull/24), squash merged as `9f0a93d`.
+  - Change: reads are tried three times on a network failure, a 15-second timeout, 502, 503, or 504, waiting 1 s and 3 s; writes are never retried. With a connection that hangs, the final message appears after about 49 s. Identity forms keep their own messages, and `POST` previews and preparations are not retried.
+  - Validation, as recorded in the PR: lint, 405 tests, and build passed; `frontend-reviewer`: `APPROVED`, no `BLOCKING` findings. CI and the Vercel deployment succeeded on the merge commit.
+  - Manual validation: the owner validated the application in production and reported that everything works.
 
 ### PASSWORD-001 — Show and hide password
 
@@ -405,8 +417,8 @@ SCOPE-001 and each status update also touch the root repository.
 
 | Risk | Mitigation |
 | --- | --- |
-| Untested restore path | The migration gate (2.3) tests restores before the first migration. |
-| 6-hour history window shorter than the time to notice a problem | Independent backup before every migration (2.3). Accepted by the owner: writes made after the latest backup cannot be recovered once the window has passed. |
+| Untested restore path | The migration gate (2.3) tests a Neon restore before the next production migration. |
+| 6-hour history window shorter than the time to notice a problem | No independent backup (D16): data lost or damaged and noticed after the window cannot be recovered. |
 | Unauthorized action on real data or production | Section 2.0. |
 | Bulk payment settles more than the screen shows | CASHFLOW-006 filters preview and POST; backend deploys first. |
 | Existing card expenses become uneditable or silently lose the card flag | D7 acceptance criteria and compatibility tests in CARD-002. |
