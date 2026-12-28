@@ -239,8 +239,8 @@ SCOPE-001 and each status update also touch the root repository.
 
 ### SESSION-002 — Persistent sessions and longer lifetime
 
-- **Status** To Do
-- **Scope** Add Laravel's standard `sessions` table. In `fly.toml`, set `SESSION_DRIVER=database` and `SESSION_LIFETIME` (D1). Renewal is Laravel's native sliding expiration; add no keep-alive polling and no custom tokens. Apply D3: resolve the client address through the Vercel → Fly chain, and prove that a forged `X-Forwarded-For` does not change it.
+- **Status** In Progress
+- **Scope** Add Laravel's standard `sessions` table. In `fly.toml`, set `SESSION_DRIVER=database` and `SESSION_LIFETIME` (D1). Renewal is Laravel's native sliding expiration; add no keep-alive polling and no custom tokens. Apply D3: resolve the client address through the Vercel → Fly chain, and prove that a forged `X-Forwarded-For` does not change it. Extension approved by the owner on 2026-12-28: Vercel sends a shared secret with proxied `/api` requests (frontend `vercel.json`), because the API also accepts direct requests. The secret is `ORIGIN_SECRET` on Fly.io and Vercel.
 - **Acceptance Criteria**
   - A session survives a machine stop/start and a deploy.
   - A request before expiry renews the session and both cookies. After the idle lifetime, protected requests answer 401.
@@ -252,6 +252,11 @@ SCOPE-001 and each status update also touch the root repository.
 - **Compatibility** Users sign in once after this deploy. This already happens on every deploy today.
 - **Post-deploy** Cookie `Max-Age` matches D1. Sign in with the test user, wait for auto-stop, reload: still signed in.
 - **Rollback** Previous image. The unused `sessions` table stays. Users sign in again.
+- **Delivery record** 2026-12-28, not merged. Backend [PR #23](https://github.com/rafaeldoria/financial-manager-backend/pull/23), frontend [PR #23](https://github.com/rafaeldoria/financial-manager-frontend/pull/23).
+  - Validation: backend `composer test` (230 tests), `composer lint`, and `composer analyse` passed; frontend lint, 346 tests, and build passed. `backend-reviewer` and `frontend-reviewer`: `APPROVED`, no `BLOCKING` findings.
+  - Rehearsal (2.3, step 2): data checksums identical before and after the migration on local legacy-shaped rows. The production image was also checked against a local database: the session survived stop/start and a new container.
+  - Password reset needed no code change: Sanctum's `AuthenticateSession` already ends the other sessions; a test now covers it.
+  - Pending, in order: migration gate with backup and restore tests (2.3, steps 3 and 4), backend merge and deploy, `ORIGIN_SECRET` on Fly.io and Vercel, frontend merge and deploy, post-deploy checks, including that two clients get separate rate limit buckets through Vercel.
 
 ### SESSION-003 — Authentication and communication errors
 
