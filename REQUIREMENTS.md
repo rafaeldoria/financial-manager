@@ -14,7 +14,20 @@ The Brazilian real (BRL) is the sole currency in V1. Monetary values have two de
 
 Develop V1 incrementally. Build the foundation and basic financial workflows first, then add the more complex capabilities, including recurring entries and installment purchases, within V1.
 
-These requirements describe intended product behavior. The current local starter implements an API and database health check. See [Architecture](ARCHITECTURE.md#as-is).
+These requirements describe intended product behavior. The application is in production with real data. See [Architecture](ARCHITECTURE.md#production-topology).
+
+### Approved extensions
+
+The owner approved these extensions on 2026-12-28. They are part of the approved scope and refine the listed requirements; they add no new requirement IDs. Their behavior is defined under [Approved extension rules](#approved-extension-rules). [tasks-01.md](tasks-01.md) records the decisions (D1–D15) and the implementation status.
+
+| Extension | Refines | Task |
+| --- | --- | --- |
+| [Optional profile data](#profile-data) | FR-004 | PROFILE-001 |
+| [Account credit card settings](#account-credit-card-settings) and [due date rule](#card-due-date-rule) | FR-007, FR-009, FR-017 | CARD-001 |
+| [Payment method on expenses](#payment-method-on-expenses) | FR-017, FR-018, FR-019 | CARD-002 |
+| [Expense list filters and page sizes](#expense-list) | FR-019 | EXPENSES-001 |
+| [Cash Flow purchase date filter, page size, and edit links](#cash-flow-list) | FR-035, FR-036 | CASHFLOW-006 |
+| [Category ordering](#category-ordering) | FR-023–FR-028 | CATEGORIES-004 |
 
 ## Functional requirements and acceptance criteria
 
@@ -27,7 +40,7 @@ Each acceptance criterion describes an observable result. Where a criterion depe
 | FR-001 | Create a user account. | A user can register with a unique email address and password and complete email verification. Registration with an email address already assigned to another account is rejected. |
 | FR-002 | Log in and log out. | A user can authenticate with their email address and password. Logging out ends the authenticated session. |
 | FR-003 | Recover a forgotten password. | A password recovery link is sent to the user's verified email address. After completing the link-based recovery flow, the user can log in with the new password. |
-| FR-004 | View and edit profile data. | A user can view and edit their profile, including their saved IANA time zone. The browser may suggest the initial time zone. Saved changes, including the time zone, are shown when the profile is reopened. |
+| FR-004 | View and edit profile data. | A user can view and edit their profile, including their saved IANA time zone and the [optional profile data](#profile-data). The browser may suggest the initial time zone. Saved changes, including the time zone, are shown when the profile is reopened. |
 | FR-005 | Change the password from the user's account. | After changing the password, the user can log in with the new password and the previous password is rejected. |
 | FR-006 | Access only one's own financial data. | With data for two users, each can read and change their own data through permitted operations. Requests to read or change the other user's data are rejected, including requests that supply the other user's record IDs. Lists, views, and reports exclude the other user's data. |
 
@@ -80,9 +93,9 @@ Each acceptance criterion describes an observable result. Where a criterion depe
 
 Record a single-payment credit-card purchase as one pending expense with an expense category, a payment account, and an expected payment date. For an installment purchase, each installment is the pending expense for its share of the total, with its own amount and expected payment date and the selected category and payment account. Settlement updates the original expense or installment with its actual payment date. Only settled expenses affect the current account balance. The purchase total and card statement payment create no separate movements.
 
-V1 uses the expected and actual payment dates for the cash flow. Any expense or installment purchase can record a purchase date. It is optional for ordinary expenses and required for credit-card purchases. It is informational and does not change balances, projections, totals, or the expected and actual payment dates. Each installment carries the same purchase date and card flag as its purchase. Income and transfers have neither field. Existing expenses without a purchase date are not assigned a fictitious date. A credit-card flag identifies card purchases only and does not distinguish between different cards. Card management, credit limits, billing-cycle closing, statement management, and automatic due-date calculation are outside this increment.
+V1 uses the expected and actual payment dates for the cash flow. Any expense or installment purchase can record a purchase date. It is optional for ordinary expenses and required for credit-card purchases. It is informational and does not change balances, projections, totals, or the expected and actual payment dates. Each installment carries the same purchase date and card flag as its purchase. Income and transfers have neither field. Existing expenses without a purchase date are not assigned a fictitious date. A credit-card flag identifies card purchases only and does not distinguish between different cards. Card management beyond the [account credit card settings](#account-credit-card-settings), credit limits, billing-cycle closing, and statement management are outside V1. Automatic due dates are limited to the suggestion defined by the [due date rule](#card-due-date-rule).
 
-Cash Flow lets users show only credit-card purchases. Bulk payment settles pending card-purchase expenses of one account and one expected date, applying the existing negative-balance confirmation. The confirmed set of expenses and the total amount are settled exactly as displayed. A bulk payment that finds a different set or amount requires a new confirmation. Each bulk payment uses the existing `submission_id` idempotency mechanism, a single transaction, and row locks. Retries and concurrent submissions do not pay an expense twice.
+Cash Flow lets users show only credit-card purchases. Bulk payment settles pending card-purchase expenses of one account and one expected date, limited to the [purchase date filter](#cash-flow-list) when it is active, applying the existing negative-balance confirmation. The confirmed set of expenses and the total amount are settled exactly as displayed. A bulk payment that finds a different set or amount requires a new confirmation. Each bulk payment uses the existing `submission_id` idempotency mechanism, a single transaction, and row locks. Retries and concurrent submissions do not pay an expense twice.
 
 #### Scheduled movement forecast acceptance scenarios
 
@@ -188,6 +201,81 @@ Dashboard presentation rules: The dashboard is the landing page after sign-in. E
 | Income or Expenses selected | Each option returns only its own type among movements that satisfy the other active filters. |
 | Transfers with account A and a period selected | An in-period transfer from A to B and an in-period transfer from B to A each appear once. A transfer from A to B outside the period and an in-period transfer between B and C are excluded. |
 
+## Approved extension rules
+
+These rules apply the [approved extensions](#approved-extensions). Ownership (FR-006) applies to all of them. Requests sent by the previous SPA version behave as before.
+
+### Profile data
+
+- Full name, sex, birth date, city, and state are optional. Each can be saved, changed, and cleared, and an omitted field stays unchanged.
+- Sex is `female`, `male`, or empty. State and city are free text (D10).
+- Text is trimmed and limited to 255 characters. The birth date is a valid date from 1900-01-01 up to today in the business time zone (`America/Sao_Paulo`).
+- Email, password, and verification state cannot be changed through profile editing. Profile values are never logged. Existing users start with empty fields.
+- The "Account" menu page is the profile section, at `/account`, showing the email and the profile form (D15).
+- The user-editable IANA time zone of FR-004 is not implemented and is outside [improvement backlog 01](tasks-01.md). The owner will reconcile it later.
+
+### Account credit card settings
+
+- An account can be marked as having a credit card, with a Due Day and a Best Purchase Day, each from 1 to 31.
+- **When an account has a credit card, both days are mandatory** (D4). A creation or update that would leave the card on without both is rejected with field errors and changes nothing.
+- Accounts without a card need neither day. Existing accounts start without a card, their balances and history do not change, and nothing forces their configuration. No account is switched on automatically (D7).
+- Turning the card off keeps the stored days. Renaming an account or changing its opening balance keeps its card settings.
+- Saving card settings changes no entry. Pix and Debit Card are available on every account.
+
+### Card due date rule
+
+The suggested due date is calculated as follows (D5). A day past the end of a month means the last day of that month.
+
+1. Cycle month: the purchase month if the purchase date is before that month's best purchase day, otherwise the next month.
+2. Due month: the cycle month if the configured due day is greater than or equal to the configured best purchase day, otherwise the month after it.
+3. Due date: the due day in the due month.
+
+The due date is always after the purchase date.
+
+| Due day | Best purchase day | Purchase date | Due date |
+| --- | --- | --- | --- |
+| 10 | 3 | 2027-01-02 / 01-03 / 01-04 | 2027-01-10 / 02-10 / 02-10 |
+| 10 | 3 | 2027-12-03 | 2028-01-10 |
+| 5 | 28 | 2027-01-27 / 01-28 | 2027-02-05 / 03-05 |
+| 5 | 28 | 2027-12-28 | 2028-02-05 |
+| 31 | 20 | 2027-02-10 / 2028-02-10 | 2027-02-28 / 2028-02-29 |
+| 10 | 29 | 2028-02-28 / 02-29 | 2028-03-10 / 04-10 |
+| 10 | 29 | 2027-02-28 | 2027-04-10 |
+| 10 | 31 | 2027-02-27 / 02-28 | 2027-03-10 / 04-10 |
+| 30 | 31 | 2027-02-27 / 02-28 | 2027-03-30 / 04-30 |
+| 10 | 10 | 2027-01-09 / 01-10 | 2027-01-10 / 02-10 |
+
+### Payment method on expenses
+
+- The payment methods are Pix, Debit Card, and Credit Card. The method is required in the new-expense form and optional in the API. Existing expenses without one show "Not informed" (D6). Income has no payment method.
+- Existing data is not backfilled. The credit-card flag remains the single record of a credit-card expense.
+- Pix and Debit Card expenses keep the ordinary rules, including a manual due date and an optional purchase date.
+- Credit Card is offered for accounts with a card, and for an expense that already uses it. It requires a purchase date and, on an account with a card, suggests the due date. The user can override it, and the saved value is the one sent.
+- The account card requirement is enforced only when a request sends the Credit Card method and creates or changes that combination of method and account. Existing card expenses stay editable, payable, and deletable, including on accounts without card settings (D7). An expense shown as "Not informed" can be saved without choosing a method.
+- Installment plans and recurring series get no payment method selector and no automatic dates (D8).
+- Editing replaces the due date only when the user changes the purchase date, account, or method in that form and has not typed the due date (D9). Changing account card settings, bulk payment, or a schedule edit never recalculates an existing due date.
+
+### Expense list
+
+- The list shows the purchase date and filters by description search, account, category, status (`pending` or `paid`, D13), purchase date range, and due date range. The due date is the expected payment date.
+- Filters combine with AND. Date ranges are inclusive, either end may be empty, and an end before its start is rejected. Entries without a purchase date are excluded only while a purchase date filter is active.
+- Search uses the same case- and accent-insensitive partial match as FR-040. Archived accounts are selectable.
+- The page sizes are 10, 25, 50, and 100. The SPA defaults to 25; the API returns 20 when `per_page` is absent (D11).
+- Filters are kept in the URL and can be cleared. Changing a filter or page size returns to page 1, and page links keep them. The income list does not change.
+
+### Cash Flow list
+
+- The purchase date filter narrows the selected month (D12). Income and transfers are excluded while it is active, and subtotals follow the list. The summary, balances, and projection are the same with or without it.
+- Bulk payment settles exactly the filtered set shown to the user, including the purchase date filter. A changed set requires a new confirmation.
+- Cash Flow offers page size selection. Without a chosen size, the API returns 20 movements. Month navigation and pagination keep the filters.
+- Rows show the purchase date and are keyboard-operable links to the edit page of the income, expense, or transfer. Editing rules and confirmations do not change.
+
+### Category ordering
+
+- The category table sorts by Name, Type, or Origin, ascending or descending, with name as the tie-breaker. The initial order does not change.
+- Category selectors are alphabetical, ignoring case and accents. The predefined "Other expenses" is last in every selector that lists expense categories, including the mixed Cash Flow filter. A custom category with that name sorts normally, and "Other income" sorts alphabetically.
+- Edit forms keep the saved category selected.
+
 ## Non-functional requirements
 
 Open items are classified by when they should be resolved: **Planning** decisions are made during implementation planning; **Implementation** details are selected during development using established practices and the approved requirements.
@@ -195,15 +283,15 @@ Open items are classified by when they should be resolved: **Planning** decision
 | Area | Requirement or open definition |
 | --- | --- |
 | Data isolation | Ownership restrictions in FR-006 apply consistently to all product capabilities that access user financial data, including views, reports, and future AI interactions. Verify with data for two users. |
-| Security and privacy | The first-party React SPA uses Laravel Sanctum session-cookie authentication and Laravel CSRF protection, with frontend and API served under the same origin. Users register and authenticate with a unique, verified email address and password. Password recovery uses a link sent to the verified email address. JWT, refresh tokens, and custom authentication mechanisms are outside V1. Password policy and data retention are **TBD (Planning)**. |
+| Security and privacy | The first-party React SPA uses Laravel Sanctum session-cookie authentication and Laravel CSRF protection, with frontend and API served under the same origin. Users register and authenticate with a unique, verified email address and password. Password recovery uses a link sent to the verified email address. JWT, refresh tokens, and custom authentication mechanisms are outside V1. A session expires after 7 days without activity and is renewed by activity, with no absolute cap (D1). Per-client rate limiting uses the real client address behind the production proxies (D3). Password policy and data retention are **TBD (Planning)**. |
 | API compatibility | The approved target gives the backend and frontend separate repositories and allows independent pipelines and deployments. Their API contract must remain consistent across repository versions. The contract format and validation workflow are **TBD (Planning)**. |
-| Performance and operations | Performance targets, expected usage, availability, backup and recovery expectations, and supported deployment environments are **TBD (Planning)**. |
+| Performance and operations | Production runs on the [production topology](ARCHITECTURE.md#production-topology). Existing data is preserved, and an independent backup precedes every production migration ([rules](tasks-01.md#23-migration-gate-tasks-with-a-migration)). Performance targets, expected usage, availability, further backup and recovery expectations, and other supported deployment environments are **TBD (Planning)**. |
 
 ## Business rules
 
 | Area | Established rule | Open definition |
 | --- | --- | --- |
-| Ownership and authentication | Users access only their own financial data. Transfers are between their own accounts. Users register and authenticate with a unique, verified email address and password. Password recovery links go to the verified email. Authenticate the first-party SPA using Laravel Sanctum sessions and cookies with CSRF protection; serve the UI and API under the same origin. | Profile fields beyond the saved IANA time zone and password policy are **TBD (Planning)**. |
+| Ownership and authentication | Users access only their own financial data. Transfers are between their own accounts. Users register and authenticate with a unique, verified email address and password. Password recovery links go to the verified email. Authenticate the first-party SPA using Laravel Sanctum sessions and cookies with CSRF protection; serve the UI and API under the same origin. Profile fields beyond the saved IANA time zone are the optional [profile data](#profile-data). | Password policy is **TBD (Planning)**. |
 | Monetary amounts | Use BRL for all financial amounts in V1. Store and calculate amounts exactly to two decimal places using fixed-point values. | — |
 | Balances and accounts | Each account has an opening balance and a current balance. Opening-balance editing depends on persisted financial links, including any remaining historical links (FR-009). Once all links are removed, editing is allowed again. Use the persisted records for this check, without a separate audit trail for deleted movements. Only completed movements affect the current balance. Income and expenses use their actual receipt and payment dates, respectively. The dashboard shows a consolidated balance. An account created during a period shows its opening balance separately; it is not income and does not change the period's starting balance. | Account type rules are **TBD (Implementation)**. |
 | Negative balances | Allow a paid expense or a transfer that produces a negative balance after warning the user and obtaining confirmation. The same warning and confirmation apply to any correction that lowers an account balance below zero, including editing, deleting, or reverting a received income, and the confirmation names the exact resulting balance. The product records real financial activity, and the bank authorizes its own operations. Overdraft limit management is outside V1. | — |
@@ -217,7 +305,7 @@ Open items are classified by when they should be resolved: **Planning** decision
 | Schedule edits and cancellations | Preview affected occurrences before confirmation. Apply series and plan changes only to pending occurrences with expected dates on or after today in the user's time zone. Preserve overdue and settled occurrences and allow individual corrections under the existing rules. Update projections from the resulting schedule and movement records. | — |
 | Categories | Predefined categories are shared and read-only for users. The creator owns a custom category and can edit only its name. Category type is immutable. Only the owner can delete an unused custom category, with confirmation. References from saved entries, recurring series, and installment plans count as use. | Category archival and reactivation are outside the Transactions scope. |
 | Monthly dashboard totals and result | Count only received income and paid expenses in the local calendar month of their actual receipt or payment. Use the same rules for manual entries, recurring occurrences, and installments. Exclude internal transfers, pending entries, and account opening balances, including balances of accounts created during the month. Calculate the result by subtracting the displayed expense total from the displayed income total. | — |
-| Dashboard and history | The history returns one entry per matching movement. Apply the period filter to the expected date for pending entries, the actual date for completed entries, and the date of the operation for transfers. The projected balance applies its own carry-forward rule. The account filter matches both transfer directions. The type filter combines with the other active filters. | Category grouping uses the current calendar month. Cash Flow excludes transfers from income and expense totals. Its category, type, and description filters change only the list and subtotals, while the account filter scopes balances and projections. Description search is a case- and accent-insensitive partial match. |
+| Dashboard and history | The history returns one entry per matching movement. Apply the period filter to the expected date for pending entries, the actual date for completed entries, and the date of the operation for transfers. The projected balance applies its own carry-forward rule. The account filter matches both transfer directions. The type filter combines with the other active filters. | Category grouping uses the current calendar month. Cash Flow excludes transfers from income and expense totals. Its category, type, description, credit-card, and purchase date filters change only the list and subtotals, while the account filter scopes balances and projections. Description search is a case- and accent-insensitive partial match. |
 | AI-assisted writes | Conversational creation of income and expense entries requires user confirmation. | Confirmation flow, scope of document access, and interaction history policy are **TBD (Planning)** for the post-V1 scope. |
 
 ## Outside the MVP scope
