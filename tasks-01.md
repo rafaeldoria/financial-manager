@@ -402,7 +402,7 @@ SCOPE-001 and each status update also touch the root repository.
 
 ### EXPENSES-001 — Expense list, page size, and filters
 
-- **Status** To Do
+- **Status** Done
 - **Scope** `GET /api/expenses` accepts `per_page` (10, 25, 50, 100), `search`, `account_id`, `category_id`, `status`, `purchase_from`, `purchase_to`, `expected_from`, `expected_to`. The list shows the purchase date and gains a filter form kept in the URL, "Clear filters", and a shared page size selector. `GET /api/income` and the income page do not change.
 - **Acceptance Criteria**
   - With no parameters, the response matches today's (20 per page, newest ID first).
@@ -413,6 +413,13 @@ SCOPE-001 and each status update also touch the root repository.
   - Existing information and actions remain. A missing purchase date is not invented.
 - **Test Scenarios** Each filter and combinations; range boundaries; `per_page` invalid values; 0, 1, and more than one page; `%` and `_` in search; another user's account and category IDs return nothing; old request; clear filters.
 - **Post-deploy** Filter and paginate real history read-only, without saving anything.
+- **Delivery record** 2026-12-28. Backend [PR #26](https://github.com/rafaeldoria/financial-manager-backend/pull/26) and frontend [PR #27](https://github.com/rafaeldoria/financial-manager-frontend/pull/27), merged by the owner.
+  - Change: optional filters and `per_page` on `GET /api/expenses`; in the SPA, the filter form kept in the address, "Clear filters", a shared page size selector, and the purchase date in the list. No migration.
+  - Validation: backend `composer test` (274 tests), `composer lint`, `composer analyse`, and CI passed; frontend lint, 455 tests, build, and CI passed. `backend-reviewer` and `frontend-reviewer`: `APPROVED`, no `BLOCKING` findings. Keyboard and layout check at 320, 375, and 1280 px in both themes against a local backend. No production data was accessed.
+  - With CARD-001 merged locally on top: no conflicts; backend 317 tests, `composer lint`, `composer analyse`, and frontend lint, 464 tests, and build passed. CARD-002 had no published branch, so it was not checked then.
+  - With CARD-002, once published: it conflicted only in the imports of `EntriesPage.jsx`, resolved in frontend [PR #28](https://github.com/rafaeldoria/financial-manager-frontend/pull/28). Merged with `main`, backend 341 tests, `composer lint`, `composer analyse`, and frontend lint, 492 tests, and build passed.
+  - Deploy: squash merged into `main` as `407d147` (backend) and `d271310` (frontend). CI passed on both, the Fly.io deploy job succeeded, and Vercel reported the deployment completed. The frontend was merged before the backend deploy finished, and until it did the filters were ignored.
+  - The owner confirmed in production that it works.
 
 ### CASHFLOW-006 — Purchase date filter, page size, and edit links
 
