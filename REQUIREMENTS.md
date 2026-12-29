@@ -26,6 +26,7 @@ The owner approved these extensions on 2026-12-28. They are part of the approved
 | [Account credit card settings](#account-credit-card-settings) and [due date rule](#card-due-date-rule) | FR-007, FR-009, FR-017 | CARD-001 |
 | [Payment method on expenses](#payment-method-on-expenses) | FR-017, FR-018, FR-019 | CARD-002 |
 | [Expense list filters and page sizes](#expense-list) | FR-019 | EXPENSES-001 |
+| [Repeat a credit card expense](#repeat-a-credit-card-expense) | FR-017, FR-019 | CARD-003 |
 | [Cash Flow purchase date filter, page size, and edit links](#cash-flow-list) | FR-035, FR-036 | CASHFLOW-006 |
 | [Category ordering](#category-ordering) | FR-023–FR-028 | CATEGORIES-004 |
 
@@ -254,6 +255,16 @@ The due date is always after the purchase date.
 - The account card requirement is enforced only when a request sends the Credit Card method and creates or changes that combination of method and account. Existing card expenses stay editable, payable, and deletable, including on accounts without card settings (D7). An expense shown as "Not informed" can be saved without choosing a method.
 - Installment plans and recurring series get no payment method selector and no automatic dates (D8).
 - Editing replaces the due date only when the user changes the purchase date, account, or method in that form and has not typed the due date (D9). Changing account card settings, bulk payment, or a schedule edit never recalculates an existing due date.
+
+### Repeat a credit card expense
+
+Approved on 2026-12-29 (D17).
+
+- A Credit Card expense, pending or paid, can be repeated from its details, from 1 to 120 times. The due dates and the additional total are shown before confirmation, and the confirmation creates exactly what was shown.
+- Each new expense is pending, without a payment date, and keeps the description, amount, account, category, payment method, and purchase date. Its due date is in one of the following months, counted from the original due date, on the same day or the last day of a shorter month.
+- The original does not change. The new expenses are independent: they form no recurring series or installment plan, and each is edited and deleted on its own.
+- All are created or none, and a retry creates nothing more. A date that already has an identical card expense is flagged before confirmation.
+- The account does not need card settings, because the method is not being chosen again (D7). An archived account accepts no new expense.
 
 ### Expense list
 

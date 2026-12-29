@@ -141,6 +141,7 @@ Approved by the owner on 2026-12-28. D4 was changed by the owner; D1–D15 were 
 | D14 | Production is verified with a dedicated test user created by the owner. Writes happen only in that user's data. | All |
 | D15 | The "Account" menu page is the profile section and moves to `/account`. | PROFILE-001 |
 | D16 | **Recovery relies exclusively on Neon's native recovery.** No independent backup is taken, including before production migrations. | Tasks with a migration |
+| D17 | A credit card expense can be repeated monthly into independent pending expenses, up to 120 at a time. Added on 2026-12-29 at the owner's request. | CARD-003 |
 
 ### Conflicts with approved documents
 
@@ -167,6 +168,7 @@ Approved by the owner on 2026-12-28. D4 was changed by the owner; D1–D15 were 
 | 10 | CARD-002 Payment method on expenses | backend, frontend | Yes | CARD-001, CATEGORIES-004 |
 | 11 | EXPENSES-001 List, page size, filters | backend, frontend | No | CATEGORIES-004, SCOPE-001 |
 | 12 | CASHFLOW-006 Filter, page size, edit links | backend, frontend | No | EXPENSES-001, SCOPE-001 |
+| 13 | CARD-003 Repeat a credit card expense | backend, frontend | No | CARD-001, CARD-002 |
 
 SCOPE-001 and each status update also touch the root repository.
 
@@ -407,6 +409,31 @@ SCOPE-001 and each status update also touch the root repository.
   - Deploy: the GitHub Actions deploy job succeeded and Vercel reported success. The Fly.io release was not recorded.
   - Recovery: no independent backup (D16). No production data checksum comparison or restore test is recorded.
   - Production validation (2026-12-29): the owner checked it and asked to mark the task `Done`. The post-deploy checks are not recorded as run.
+
+### CARD-003 — Repeat Credit Card Expense
+
+- **Status** In Progress
+- **Scope** A "Repeat expense" action on the details of a Credit Card expense. A dialog asks for the number of repetitions and previews the due dates and the additional total before confirmation. `GET /api/expenses/{id}/repetitions?count=N` previews and `POST` on the same path creates, both in `Entries` (D17). No migration.
+- **Rules**
+  - Each new expense keeps the description, amount, account, category, payment method, and purchase date of the original. It is pending, with no payment date, and has no link to the original or to the others.
+  - Due dates fall in the following months, counted from the original due date: the same day, or the last day of a shorter month (the monthly schedule rule). The card settings are not applied again.
+  - The quantity is an integer from 1 to 120, the installment limit.
+  - Repeating does not create a new choice of method (D7), so a card expense on an account without card settings can be repeated. An archived account accepts no new expense.
+- **Acceptance Criteria**
+  - The action appears only for Credit Card expenses, pending or paid, on active accounts. The API refuses any other expense, and creates nothing on an archived account (the preview does not check the account).
+  - R$ 204,00 due 08/01/2027 repeated 5 times creates 5 more expenses due 08/02, 08/03, 08/04, 08/05, and 08/06/2027, totaling R$ 1.020,00, as previewed.
+  - The original expense does not change. Each new one can be edited and deleted on its own, and balances do not change.
+  - Creation is atomic. A retry of the same submission creates nothing more.
+  - A confirmation creates exactly what was previewed; if the original or its repetitions changed meanwhile, it creates nothing and asks for a new preview. A due date that already has an identical card expense is flagged before confirmation.
+  - Another user's expense answers 404 on preview and creation, and another user's expenses are never flagged.
+- **Test Scenarios** The example; day 29, 30, and 31 through short months, leap year, year boundary; quantity bounds; paid original; each other method and income; account without card settings and archived account; repeated and concurrent submissions; two pages confirming one preview; failure part way; two users.
+- **Post-deploy** Checksums of `entries` for existing rows unchanged; with the test user, repeat one card expense, then edit and delete one of the copies.
+- **Rollback** Previous images. The created expenses are ordinary ones and stay valid.
+- **Delivery record** 2026-12-29. Backend [PR #29](https://github.com/rafaeldoria/financial-manager-backend/pull/29) and frontend [PR #30](https://github.com/rafaeldoria/financial-manager-frontend/pull/30), open for the owner to merge, backend first.
+  - Change: the preview and creation endpoints, and the "Repeat expense" dialog. No migration, so the migration gate (2.3) does not apply.
+  - Validation, with CASHFLOW-006 included: backend `composer test` suite (385 tests, run in three parts on separate test databases), `composer lint`, and `composer analyse` passed; frontend lint, 535 tests, and build passed. Keyboard and layout check at 320, 375, and 1280 px in both themes against a local backend, before CASHFLOW-006 was merged in.
+  - Review: `backend-reviewer` and `frontend-reviewer`: `APPROVED`, no `BLOCKING` findings.
+  - Pending: merges, deploy, and the post-deploy checks, by the owner. No production access and no infrastructure change.
 
 ### EXPENSES-001 — Expense list, page size, and filters
 

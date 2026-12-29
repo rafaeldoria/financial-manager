@@ -115,6 +115,7 @@ Approved on 2026-12-28. Implementation status is in [tasks-01.md](tasks-01.md).
 
 - `Identity` owns the optional profile data and its own profile endpoint; `GET /api/user` keeps its response (D10, D15).
 - `Accounts` owns the card settings and the due date rule, exposed by a read-only endpoint (D4, D5).
+- `Entries` owns the repetition of a credit card expense, which creates ordinary entries without a schedule (D17).
 - `Entries` owns the payment method and expense filters. It checks the account card requirement only through the `EntryAccounts` Public API (D6–D9).
 - `Reporting` owns the Cash Flow filters and page size (D12).
 - Page sizes and status values are accepted by the API as optional parameters; absent parameters keep today's response (D11, D13).
