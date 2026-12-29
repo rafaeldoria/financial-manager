@@ -335,7 +335,7 @@ SCOPE-001 and each status update also touch the root repository.
 
 ### CARD-001 — Account credit card settings and due date rule
 
-- **Status** In Progress
+- **Status** Done (2026-12-29)
 - **Scope** `accounts`: `has_credit_card boolean not null default false`, `card_due_day` and `card_best_purchase_day` nullable, 1–31, with a database check that both days exist when `has_credit_card` is true (D4). Existing rows are `false`, so the check accepts them without any data change. Expose them in account responses, accept them on create and update, and add the form controls. The rule lives in `Accounts`, with a read-only `GET /api/accounts/{id}/card-due-date?purchase_date=YYYY-MM-DD`. Pix and Debit Card are available on every account and need no column.
 - **Due date rule** (D5). A day past the end of a month means its last day.
   1. Cycle month: the purchase month if the purchase date is before that month's best purchase day, otherwise the next month.
@@ -372,11 +372,11 @@ SCOPE-001 and each status update also touch the root repository.
   - Rehearsal (2.3, step 2): data checksums identical before and after the migration on local legacy-shaped rows. The previous backend tests passed on the new schema.
   - Deploy: the GitHub Actions deploy job succeeded and Vercel reported success. The Fly.io release was not recorded.
   - Recovery: no independent backup (D16). No production data checksum comparison or restore test is recorded.
-  - Pending: production validation by the owner and the post-deploy checks.
+  - Production validation (2026-12-29): the owner checked it and asked to mark the task `Done`. The post-deploy checks are not recorded as run.
 
 ### CARD-002 — Payment method on expenses
 
-- **Status** In Progress
+- **Status** Done (2026-12-29)
 - **Scope** `entries.payment_method` nullable, storing only `pix` or `debit_card`. `is_credit_card` stays the single source for credit card. The API field `payment_method` reads `credit_card` when the flag is set, else the stored value, else `null`. No backfill. The expense form replaces the card checkbox with a method selector, shows Credit Card only for card accounts (and for an expense that already is one), and suggests the due date from the CARD-001 endpoint. Details show the method.
 - **Write rules**
   - `credit_card` sets the flag and clears the column; `pix`/`debit_card` clear the flag and set the column.
@@ -406,7 +406,7 @@ SCOPE-001 and each status update also touch the root repository.
   - Rehearsal (2.3, step 2): data checksums identical before and after the migration on local legacy-shaped rows. The CARD-001 backend tests passed on the new schema.
   - Deploy: the GitHub Actions deploy job succeeded and Vercel reported success. The Fly.io release was not recorded.
   - Recovery: no independent backup (D16). No production data checksum comparison or restore test is recorded.
-  - Pending: production validation by the owner and the post-deploy checks.
+  - Production validation (2026-12-29): the owner checked it and asked to mark the task `Done`. The post-deploy checks are not recorded as run.
 
 ### EXPENSES-001 — Expense list, page size, and filters
 
