@@ -431,7 +431,7 @@ SCOPE-001 and each status update also touch the root repository.
 
 ### CASHFLOW-006 — Purchase date filter, page size, and edit links
 
-- **Status** To Do
+- **Status** In Progress
 - **Scope** Add `purchase_from`/`purchase_to` to movements **and to both bulk payment requests** (preview and POST), and `per_page` to movements. Show the purchase date in rows. Each row links to the edit page of its income, expense, or transfer.
 - **Acceptance Criteria**
   - The purchase filter narrows the selected month (D12). Income and transfers are excluded while it is active. Subtotals follow the list.
@@ -442,6 +442,12 @@ SCOPE-001 and each status update also touch the root repository.
   - Month navigation and pagination keep the filters.
 - **Test Scenarios** Filter alone and combined with every existing filter; boundaries; bulk payment with the filter (count, total, stale set, replay); old bulk request without the new fields; page sizes; links by kind; two users.
 - **Post-deploy** Compare summary figures before and after the deploy for the same month. Run bulk payment only with the test user.
+- **Delivery record** 2026-12-29. Backend [PR #28](https://github.com/rafaeldoria/financial-manager-backend/pull/28), commit `3a378a8`. Frontend [PR #29](https://github.com/rafaeldoria/financial-manager-frontend/pull/29), commit `860d8bd`. Both are open; the owner merges the backend first, and the frontend after the backend deploy is verified.
+  - Change: the purchase date range on movements and both bulk payment requests, `per_page` on movements, the purchase date and edit link in each row, and "Current month" now keeping the filters. Two defects that made the listed set differ from the bulk payment `POST` were fixed: a search of `0` (backend) and of `all` (frontend).
+  - Fingerprint (2.2): the range is not part of the `submission_id` fingerprint, like category and search. The confirmed IDs, count, and total define the effect, so a retry is never refused because of a filter.
+  - Validation: backend `composer test` (350 tests), `composer lint`, `composer analyse`, and CI passed; frontend lint, 510 tests, build, and CI passed. `backend-reviewer` and `frontend-reviewer`: `APPROVED`, no `BLOCKING` findings. Keyboard check at 320, 375, and 1280 px in both themes against an isolated local backend.
+  - Compatibility: based on `main` with CARD-001, CARD-002, and EXPENSES-001 merged. No migration.
+  - Pending: merges, production validation by the owner, and the post-deploy checks.
 
 ## 6. Risks to production data
 
