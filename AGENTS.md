@@ -35,6 +35,7 @@ Read the sections relevant to the task and inspect the affected files before mak
 
 - Make simple, safe, reversible technical decisions within the requested scope and carry out the resulting work autonomously. Preserve and isolate preexisting changes. Record consequential technical decisions in the appropriate project reference.
 - Ask the user to resolve undefined business decisions, approve material architecture changes or destructive operations, and address risks that cannot be resolved safely. Obtain authorization before expanding scope, committing, or pushing. Use authorization already granted for the specific action, and follow workspace and tool permissions.
+- A request to execute a task with commit, push, and pull request authorizes those operations for that task, so do not ask for them again. It does not authorize merges, destructive operations, production access, or infrastructure changes.
 
 ## Implementation and validation
 
