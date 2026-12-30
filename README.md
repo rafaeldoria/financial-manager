@@ -2,11 +2,11 @@
 
 Financial Manager is a personal finance application for tracking account balances, recording income and expenses, and reviewing financial activity over time.
 
-## V1 scope and current status
+## Scope and current status
 
-The planned V1 covers user accounts, financial accounts and transfers, income and expenses, categories, dashboards, movement history, and deterministic balance projections for a selected period. It includes recurring entries and installments and uses BRL. Financial planning and AI are planned for after V1. [Requirements](REQUIREMENTS.md#mvp-scope)
+The application is in production. V1 was tagged `v1.0.0`; the improvements of [backlog 01](tasks-01.md) form `v1.1.0`. See the [changelog](CHANGELOG.md).
 
-The current starter exposes `GET /api/health`, which checks the PostgreSQL connection. The React screen displays the result. Authentication and financial workflows are planned.
+V1 covers user accounts, financial accounts and transfers, income and expenses, categories, dashboards, movement history, and deterministic balance projections for a selected period. It includes recurring entries and installments and uses BRL. Financial planning and AI are planned for after V1. [Requirements](REQUIREMENTS.md#mvp-scope)
 
 ## Stack and architecture
 
@@ -44,7 +44,7 @@ From `financial-manager/`, start or rebuild the environment.
 ./docker/start.sh
 ```
 
-With the default ports, open <http://localhost:5173> for the health screen or <http://localhost:8000/api/health> to check the API directly. For environment settings and troubleshooting, see the README in the Docker checkout.
+With the default ports, open <http://localhost:5173> for the application or <http://localhost:8000/api/health> to check the API directly. For environment settings and troubleshooting, see the README in the Docker checkout.
 
 From the workspace root, stop the services while retaining the PostgreSQL volume.
 
@@ -65,3 +65,4 @@ See the [backend README](backend/README.md#tests) for running PHPUnit with the d
 - [DEVELOPMENT_RULES.md](DEVELOPMENT_RULES.md) describes implementation conventions and test expectations.
 - [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) defines the frontend visual foundation, layouts, and shared UI patterns.
 - [AGENTS.md](AGENTS.md) guides coding agents starting from the workspace root.
+- [CHANGELOG.md](CHANGELOG.md) lists the changes of each release.

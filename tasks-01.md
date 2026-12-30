@@ -412,7 +412,7 @@ SCOPE-001 and each status update also touch the root repository.
 
 ### CARD-003 — Repeat Credit Card Expense
 
-- **Status** In Progress
+- **Status** Done (2026-12-30)
 - **Scope** A "Repeat expense" action on the details of a Credit Card expense. A dialog asks for the number of repetitions and previews the due dates and the additional total before confirmation. `GET /api/expenses/{id}/repetitions?count=N` previews and `POST` on the same path creates, both in `Entries` (D17). No migration.
 - **Rules**
   - Each new expense keeps the description, amount, account, category, payment method, and purchase date of the original. It is pending, with no payment date, and has no link to the original or to the others.
@@ -433,7 +433,8 @@ SCOPE-001 and each status update also touch the root repository.
   - Change: the preview and creation endpoints, and the "Repeat expense" dialog. No migration, so the migration gate (2.3) does not apply.
   - Validation, with CASHFLOW-006 included: backend `composer test` suite (385 tests, run in three parts on separate test databases), `composer lint`, and `composer analyse` passed; frontend lint, 535 tests, and build passed. Keyboard and layout check at 320, 375, and 1280 px in both themes against a local backend, before CASHFLOW-006 was merged in.
   - Review: `backend-reviewer` and `frontend-reviewer`: `APPROVED`, no `BLOCKING` findings.
-  - Pending: merges, deploy, and the post-deploy checks, by the owner. No production access and no infrastructure change.
+  - Deploy: squash merged by the owner into `main` as `a061248` (backend) and, after the backend deploy job finished, `9158149` (frontend). CI passed on both, the Fly.io deploy job succeeded, and Vercel reported success. The Fly.io release was not recorded.
+  - Production validation (reported 2026-12-30): the owner validated it manually in production. The post-deploy checks are not recorded as run.
 
 ### EXPENSES-001 — Expense list, page size, and filters
 
@@ -458,7 +459,7 @@ SCOPE-001 and each status update also touch the root repository.
 
 ### CASHFLOW-006 — Purchase date filter, page size, and edit links
 
-- **Status** In Progress
+- **Status** Done (2026-12-30)
 - **Scope** Add `purchase_from`/`purchase_to` to movements **and to both bulk payment requests** (preview and POST), and `per_page` to movements. Show the purchase date in rows. Each row links to the edit page of its income, expense, or transfer.
 - **Acceptance Criteria**
   - The purchase filter narrows the selected month (D12). Income and transfers are excluded while it is active. Subtotals follow the list.
@@ -469,12 +470,13 @@ SCOPE-001 and each status update also touch the root repository.
   - Month navigation and pagination keep the filters.
 - **Test Scenarios** Filter alone and combined with every existing filter; boundaries; bulk payment with the filter (count, total, stale set, replay); old bulk request without the new fields; page sizes; links by kind; two users.
 - **Post-deploy** Compare summary figures before and after the deploy for the same month. Run bulk payment only with the test user.
-- **Delivery record** 2026-12-29. Backend [PR #28](https://github.com/rafaeldoria/financial-manager-backend/pull/28), commit `3a378a8`. Frontend [PR #29](https://github.com/rafaeldoria/financial-manager-frontend/pull/29), commit `860d8bd`. Both are open; the owner merges the backend first, and the frontend after the backend deploy is verified.
+- **Delivery record** 2026-12-29. Backend [PR #28](https://github.com/rafaeldoria/financial-manager-backend/pull/28), commit `3a378a8`. Frontend [PR #29](https://github.com/rafaeldoria/financial-manager-frontend/pull/29), commit `860d8bd`.
   - Change: the purchase date range on movements and both bulk payment requests, `per_page` on movements, the purchase date and edit link in each row, and "Current month" now keeping the filters. Two defects that made the listed set differ from the bulk payment `POST` were fixed: a search of `0` (backend) and of `all` (frontend).
   - Fingerprint (2.2): the range is not part of the `submission_id` fingerprint, like category and search. The confirmed IDs, count, and total define the effect, so a retry is never refused because of a filter.
   - Validation: backend `composer test` (350 tests), `composer lint`, `composer analyse`, and CI passed; frontend lint, 510 tests, build, and CI passed. `backend-reviewer` and `frontend-reviewer`: `APPROVED`, no `BLOCKING` findings. Keyboard check at 320, 375, and 1280 px in both themes against an isolated local backend.
   - Compatibility: based on `main` with CARD-001, CARD-002, and EXPENSES-001 merged. No migration.
-  - Pending: merges, production validation by the owner, and the post-deploy checks.
+  - Deploy: squash merged into `main` as `765ce56` (backend) and `06dbe6a` (frontend). CI passed on both, the Fly.io deploy job succeeded, and Vercel reported success. The frontend was merged before the backend deploy job finished. The Fly.io release was not recorded.
+  - Production validation (reported 2026-12-30): the owner validated it manually in production. The post-deploy checks are not recorded as run.
 
 ## 6. Risks to production data
 
@@ -490,3 +492,13 @@ SCOPE-001 and each status update also touch the root repository.
 | Longer sessions on shared or compromised devices | D1, and session invalidation on password reset in SESSION-002. |
 | Profile data is personal data | Own endpoint, never logged, isolation tests. |
 | Single machine: short unavailability on deploy | SESSION-003 retries reads; writes report unknown outcome. |
+
+## 7. Stage closure
+
+Recorded on 2026-12-30. The 13 tasks of [section 4](#4-order-and-dependencies) are `Done`, merged, deployed, and, as reported by the owner, validated manually in production. They ship as [v1.1.0](docs/releases/v1.1.0.md).
+
+Not recorded in this stage. Closing the tasks does not mark these as done:
+
+- The one-time Neon restore test of [2.3, step 4](#23-migration-gate-tasks-with-a-migration). The migrations of PROFILE-001, CARD-001, and CARD-002 ran without it being recorded. It remains required before the next production migration.
+- Production data checksum comparisons for the deployed migrations.
+- The post-deploy checks of the tasks whose delivery records do not list them.
