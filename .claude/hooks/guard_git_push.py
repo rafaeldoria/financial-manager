@@ -14,7 +14,7 @@ import sys
 PUNCTUATION = "();<>|&\n"
 SHELLS = {"bash", "sh", "zsh"}
 GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
-PUSH_VALUE_OPTIONS = {"--push-option", "--repo", "--receive-pack", "--exec"}
+PUSH_VALUE_OPTIONS = {"--push-option", "--repo", "--receive-pack", "--exec", "--recurse-submodules"}
 
 
 def strip_heredocs(command):
@@ -31,12 +31,44 @@ def strip_heredocs(command):
             end = next((i for i in range(index, len(lines)) if lines[i].strip() == match.group(1)), None)
             if end is not None:
                 index = end + 1
-    return "\n".join(line for line in kept if not line.lstrip().startswith("#"))
+    return "\n".join(kept)
+
+
+def strip_comments(command):
+    """Drop shell comments: an unquoted `#` that starts a word, up to the end of its line."""
+    kept = []
+    quote = None
+    escaped = comment = False
+    word_start = True
+    for char in command:
+        if comment:
+            if char != "\n":
+                continue
+            comment = False
+        if escaped:
+            escaped = False
+            if char != "\n":  # a line continuation does not start or end a word
+                word_start = False
+        elif char == "\\" and quote != "'":
+            escaped = True
+        elif quote:
+            if char == quote:
+                quote = None
+        elif char == "#" and word_start:
+            comment = True
+            continue
+        else:
+            if char in "'\"":
+                quote = char
+            word_start = char in " \t\r" or char in PUNCTUATION
+        kept.append(char)
+    return "".join(kept)
 
 
 def segments(command):
     """Split a command line into the word lists of its simple commands."""
-    lexer = shlex.shlex(strip_heredocs(command).replace("\\\n", " "), posix=True, punctuation_chars=PUNCTUATION)
+    code = strip_comments(strip_heredocs(command)).replace("\\\n", " ")
+    lexer = shlex.shlex(code, posix=True, punctuation_chars=PUNCTUATION)
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
     lexer.commenters = ""

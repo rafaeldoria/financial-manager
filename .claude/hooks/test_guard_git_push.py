@@ -43,6 +43,14 @@ ASK = [
     "git push origin +feature/x",
     "git -C /tmp/wt push --force origin feature/x",
     "git push origin 'unterminated",
+    "git push origin # publish the current branch",
+    "git push origin # to feature/x",
+    "git push origin;# comment",
+    "git push origin feature/x # note\ngit push",
+    "git status # trailing backslash \\\ngit push",
+    "git push --recurse-submodules on-demand origin",
+    "git push --recurse-submodules check origin",
+    "git push origin \\\n# note",
 ]
 
 PASS = [
@@ -59,6 +67,13 @@ PASS = [
     "gh pr create --title 'x' --body 'run git push first'",
     "git log --grep push",
     "echo push",
+    "git push origin feature/x # don't stop",
+    "# git push\ngit status",
+    "git push origin 'feature/#12'",
+    "git push origin feature/a#1",
+    "git commit -m 'fix # 12' && git push origin feature/x",
+    "git commit -m \"title\n\n# heading\" && git push origin feature/x",
+    "git push --recurse-submodules on-demand origin feature/x",
 ]
 
 
